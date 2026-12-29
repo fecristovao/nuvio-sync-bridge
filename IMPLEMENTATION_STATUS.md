@@ -20,7 +20,7 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 12 Sentido inverso | Só investigação e o comando de leitura `compare`, em `feat/compare`. O [ADR-0013](docs/adr/0013-reverse-sync.md), proposto, recomenda não gravar no Nuvio: a comparação real não achou nada faltando |
 
 ## Evidências da VPS
-Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. A volta para `future-only` ainda não foi confirmada pelo mantenedor, mas há um indício: uma leitura posterior feita no PC, sem gravar, encontrou os itens de anime já no SIMKL.
+Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. Depois, verificado por SSH no mesmo dia, só com leitura e autorizado pelo mantenedor: `v0.1.0-rc.2` em `future-only`; no primeiro ciclo, 37 itens de anime gravados e confirmados e 1 já presente. Nos ciclos seguintes, a cada 2 min por 55 min, nenhuma falha e nenhum reenvio. `doctor` sem falhas, 44 itens sincronizados, 1 retido (`missing_episode`), 8,4 MiB de memória, nenhum reinício e nenhuma porta aberta.
 
 Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento, integridade, Nuvio (quatro perfis, histórico completo) e SIMKL sem falhas.
 
@@ -131,10 +131,9 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 ## Pendências do mantenedor
 O que ainda não foi mesclado tem um [roteiro de checkpoints](docs/checkpoints.md).
 
-1. Confirmar com `b status` que a VPS está em `future-only` e que ela gravou os 37 itens de anime.
-2. Decidir se os 33 itens antigos que faltam devem ser [enviados](docs/operations.md#enviar-parte-do-histórico-antigo). 32 foram marcados em lote e iriam com a data da marcação.
-3. Decidir os ADRs propostos [0011](docs/adr/0011-admin-panel.md), [0012](docs/adr/0012-dynamic-bindings.md) e [0013](docs/adr/0013-reverse-sync.md).
-4. Concluir os [testes em produção](docs/production-validation.md).
+1. Decidir se os 33 itens antigos que faltam devem ser [enviados](docs/operations.md#enviar-parte-do-histórico-antigo). 32 foram marcados em lote e iriam com a data da marcação.
+2. Decidir os ADRs propostos [0011](docs/adr/0011-admin-panel.md), [0012](docs/adr/0012-dynamic-bindings.md) e [0013](docs/adr/0013-reverse-sync.md).
+3. Concluir os [testes em produção](docs/production-validation.md).
 
 ## Riscos e limitações
 - Ficam pendentes: especiais, filmes de anime e, com ID do IMDb, partes seguintes de animes divididos e a maior parte dos de numeração contínua. Reassistidas não são enviadas.

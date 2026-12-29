@@ -6,6 +6,8 @@ Já comprovado na VPS em 2026-12-29, com a `v0.1.0-rc.1`, segundo o mantenedor: 
 
 Também comprovado: baseline criada, `future-only` ativo e 6 itens novos (5 filmes e 1 episódio) marcados como sincronizados, isto é, confirmados por leitura no SIMKL. Foram marcados na TV, sem o SIMKL nativo.
 
+Com a `v0.1.0-rc.2`, verificado na VPS em 2026-12-29: 37 episódios de anime com ID do IMDb gravados e confirmados pelo worker em um ciclo, sem reenvio nos seguintes.
+
 | # | Teste | Como | Esperado | Resultado |
 |---|---|---|---|---|
 | 1 | Episódio na TV, automático | Assistir até o fim e não executar nada | No SIMKL em até um intervalo, após o Nuvio enviar | Aprovado em 2026-12-29: gravado e confirmado no ciclo seguinte, 12 s após a marcação |
