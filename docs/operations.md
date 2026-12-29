@@ -73,7 +73,11 @@ umask 077
 b backup > "bridge-$(date +%F).db" && ls -l bridge-*.db
 ```
 
-Só use o arquivo se o comando terminar sem erro. A função `b` não pode ter `-t`, que corromperia a cópia. Para restaurar, coloque-o em um volume novo com o nome `bridge.db`, como em [Restauração](#restauração), e ajuste o dono para `65532`, o usuário da imagem.
+Só use o arquivo se o comando terminar sem erro. A função `b` não pode ter `-t`, que corromperia a cópia. Para restaurar, use este comando no lugar do `tar` em [Restauração](#restauração):
+
+```sh
+docker run --rm -v nuvio-sync-bridge-restore:/data -v "$PWD/ARQUIVO.db:/in.db:ro" alpine sh -c 'cp /in.db /data/bridge.db && chown -R 65532:65532 /data && chmod 700 /data && chmod 600 /data/bridge.db'
+```
 
 ## Backup com o serviço parado
 O arquivo contém tokens e histórico: guarde-o cifrado ou em local restrito. Pare o serviço no Dokploy e, na VPS:

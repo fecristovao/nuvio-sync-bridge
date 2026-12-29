@@ -86,7 +86,7 @@ O prefixo existe só no Dokploy. O contêiner precisa receber os nomes originais
 
 | Risco | Efeito | Como reduzir |
 |---|---|---|
-| Volume gerenciado pelo Compose | `docker compose down -v`, apagar o serviço com os volumes ou *Deploy with fresh volumes* apagam baseline e autorização. Mudar o nome do projeto cria outro volume, vazio | [Backup](operations.md#backup) antes de mexer na stack. Sem baseline, `future-only` para e não grava |
+| Volume gerenciado pelo Compose | `docker compose down -v`, apagar o serviço com os volumes ou *Deploy with fresh volumes* apagam baseline e autorização. Mudar o nome do projeto cria outro volume, vazio | [Backup](operations.md#backup-com-o-serviço-parado) antes de mexer na stack. Sem baseline, `future-only` para e não grava |
 | `env_file` comum | Todo serviço que o usa recebe a senha do Nuvio, e o bridge recebe os segredos dos outros | Listar em `environment:` só as variáveis de cada serviço e não usar `env_file` no bridge. Conferir os **nomes**, sem valores, com o comando abaixo |
 | Baseline criada na VPS | O que foi assistido antes dela conta como antigo | Conferir os itens do intervalo e enviar com `--only`, se faltarem |
 

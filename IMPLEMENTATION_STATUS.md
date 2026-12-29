@@ -39,7 +39,7 @@ O histórico inteiro aparecer como candidato indica que, **naquele momento, não
 
 Código do topo de `feat/compare` testado na VPS em 2026-12-29, com autorização: imagem temporária, `SYNC_MODE=preview` e o volume da produção, com a `rc.2` em execução ao lado. `status`, `doctor`, `sync`, `sync --backfill`, `bindings` e `compare` deram os mesmos resultados do computador; a gravação foi recusada, como esperado. O backfill avaliou os 1.844 itens em cinco execuções de até 15 s. O worker em uso não falhou nem reiniciou. O painel não foi testado ali.
 
-Backfill: em 2026-12-29, com autorização, um episódio antigo foi enviado pela VPS com `sync --apply --only`, confirmado por releitura, e a repetição foi recusada. Os outros 32 não foram enviados.
+Backfill: em 2026-12-29, com autorização, um episódio antigo foi enviado pela VPS com `sync --apply --only`, confirmado por releitura, e a repetição foi recusada. Os outros 32 não serão enviados, por decisão do mantenedor.
 
 Observado no backup: `docker pause` por 0,7 s deixa o contêiner como `unhealthy` até a verificação seguinte, em até 1 min.
 
@@ -137,9 +137,9 @@ A revisão do código achou e corrigiu um defeito: um backfill acima de `SYNC_MA
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Decidir se os 32 restantes dos 33 itens antigos que faltam devem ser [enviados](docs/operations.md#enviar-parte-do-histórico-antigo). 32 foram marcados em lote e iriam com a data da marcação.
-2. Atualizar a VPS para a `v0.1.0-rc.3` ([passos](docs/operations.md#atualizar)).
-3. Concluir os [testes em produção](docs/production-validation.md).
+1. Atualizar a VPS para a `v0.1.0-rc.3` ([passos](docs/operations.md#atualizar)).
+2. Concluir os [testes em produção](docs/production-validation.md).
+3. Decidir o [ADR-0015](docs/adr/0015-addon-scrobble.md), sobre scrobble.
 
 ## Riscos e limitações
 - Ficam pendentes: especiais, filmes de anime e, com ID do IMDb, partes seguintes de animes divididos e a maior parte dos de numeração contínua. Reassistidas não são enviadas.
