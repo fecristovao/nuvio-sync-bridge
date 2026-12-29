@@ -1,5 +1,6 @@
 # Serve para Docker Compose e, no Dokploy, para "Docker Compose" ou "Stack" (Swarm).
 # Nenhuma porta é publicada e nenhuma rede compartilhada é necessária.
+# Antes do primeiro deploy: docs/deployment.md
 services:
   bridge:
     image: ghcr.io/fecristovao/nuvio-sync-bridge:${BRIDGE_VERSION:?defina BRIDGE_VERSION}
@@ -39,3 +40,7 @@ services:
         order: stop-first
 volumes:
   bridge-data:
+    # Criado à mão, uma única vez. Sendo externo, o Compose não o apaga e, se
+    # ele faltar, o deploy falha em vez de começar com um estado vazio.
+    external: true
+    name: nuvio-sync-bridge-data
