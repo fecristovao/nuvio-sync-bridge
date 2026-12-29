@@ -17,7 +17,7 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 9 Estabilidade | Em `feat/stability`, que inclui a Fase 8. Código e testes locais prontos. Sem publicação |
 
 ## Evidências da VPS
-Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. A volta para `future-only` ainda não foi confirmada.
+Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. A volta para `future-only` ainda não foi confirmada pelo mantenedor, mas há um indício: uma leitura posterior feita no PC, sem gravar, encontrou os itens de anime já no SIMKL.
 
 Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento, integridade, Nuvio (quatro perfis, histórico completo) e SIMKL sem falhas.
 
@@ -101,6 +101,7 @@ A retenção por numeração está correta: ver [contratos](docs/api-contracts.m
 | Uma falha passageira do SIMKL ao renovar a autorização, no último dia de validade, interrompia a sincronização, embora a autorização ainda valesse | Usa a atual e tenta renovar de novo em 10 minutos. Vencida ou recusada pelo servidor, a falha continua explícita |
 | Não havia como ver as renovações das sessões, o que impedia concluir os testes 7 e 8 de produção | O log do worker as registra, sem credenciais, e `status` mostra a validade da autorização SIMKL |
 | `sync --backfill` não dizia de quais títulos eram os retidos | Contagem por título e motivo |
+| Se o histórico mudasse durante a gravação de um backfill, o resto era adiado sem avisar que o worker não o enviaria | Aviso para simular de novo e repetir |
 
 O primeiro tem teste de regressão que falhava antes da correção. Contra servidores simulados: `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0 e build da imagem aprovados. No mesmo volume, `v0.1.0-rc.2` → versão nova → `rc.2` → versão nova: baseline preservada, cada item enviado uma vez e sem mudança no banco.
 
@@ -108,7 +109,7 @@ O primeiro tem teste de regressão que falhava antes da correção. Contra servi
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Na VPS, voltar para `future-only` e conferir os 37 itens de anime.
+1. Confirmar com `b status` que a VPS está em `future-only` e que ela gravou os 37 itens de anime.
 2. Decidir se os 33 itens antigos que faltam devem ser [enviados](docs/operations.md#enviar-parte-do-histórico-antigo). 32 foram marcados em lote e iriam com a data da marcação.
 3. Decidir os ADRs propostos [0011](docs/adr/0011-admin-panel.md) e [0012](docs/adr/0012-dynamic-bindings.md).
 4. Concluir os [testes em produção](docs/production-validation.md).
@@ -123,4 +124,4 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Mesclar as Fases 8 e 9 e publicar a próxima candidata, com autorização. Depois: [roadmap](docs/ROADMAP.md); os itens 4 a 6 exigem ADR aprovado.
+Mesclar as Fases 8 e 9 e publicar a `v0.1.0-rc.3` ([notas prontas](docs/releases/v0.1.0-rc.3.md)), com autorização. Depois: [roadmap](docs/ROADMAP.md); os itens 4 a 6 exigem ADR aprovado.
