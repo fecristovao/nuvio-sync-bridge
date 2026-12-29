@@ -35,6 +35,10 @@ Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento
 
 O histórico inteiro aparecer como candidato indica que, **naquele momento, não havia baseline na VPS**, ou que o modo era `backfill`. Depois disso, o `status` mostrou: `future-only`, baseline com 1.844 itens, 6 sincronizados e 38 retidos, todos de anime com ID do IMDb (dois títulos). Os logs confirmam 6 gravações do worker, nenhuma falha e ciclos a cada 2 min.
 
+Código do topo de `feat/compare` testado na VPS em 2026-12-29, com autorização: imagem temporária, `SYNC_MODE=preview` e o volume da produção, com a `rc.2` em execução ao lado. `status`, `doctor`, `sync`, `sync --backfill`, `bindings` e `compare` deram os mesmos resultados do computador; a gravação foi recusada, como esperado. O backfill avaliou os 1.844 itens em cinco execuções de até 15 s. O worker em uso não falhou nem reiniciou. O painel não foi testado ali.
+
+Observado no backup: `docker pause` por 0,7 s deixa o contêiner como `unhealthy` até a verificação seguinte, em até 1 min.
+
 ## Hardening
 Cada linha confirmada tem teste de regressão que falhava antes da correção (`internal/sync/hardening_test.go`, `internal/store/store_test.go`).
 
