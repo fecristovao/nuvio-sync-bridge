@@ -13,7 +13,8 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 6.4 Deploy | `v0.1.0-rc.1` [publicada](https://github.com/fecristovao/nuvio-sync-bridge/releases/tag/v0.1.0-rc.1) e instalada na VPS, [dentro da stack existente](docs/deployment.md#alternativa-dentro-de-uma-stack-existente). `doctor` sem falhas |
 | 6.5 Validação em produção | Em aberto: [testes](docs/production-validation.md). Baseline criada e `future-only` ativo; 6 itens novos sincronizados (5 filmes e 1 episódio) |
 | 7 Anime (Kitsu e IMDb) | Código e testes locais prontos. [Leitura real](docs/anime-validation.md) aprovada: os 403 itens já estavam no SIMKL. Um episódio gravado e confirmado; repetição recusada |
-| 8 Backfill seletivo | Código e testes locais prontos em `feat/selective-backfill`. Sem validação real nem publicação |
+| 8 Backfill seletivo | Código e testes locais prontos em `feat/selective-backfill`. Simulação real completa; nenhuma escrita real nem publicação |
+| 9 Estabilidade | Em `feat/stability`, que inclui a Fase 8. Código e testes locais prontos. Sem publicação |
 
 ## Evidências da VPS
 Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. A volta para `future-only` ainda não foi confirmada.
@@ -82,13 +83,35 @@ Também contra servidores simulados.
 ## Testes da Fase 8, em 2026-12-29
 Contra servidores simulados: `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0 e build da imagem aprovados. Cobrem cada filtro e seus limites de data, plano diferente do confirmado, gravação sem filtro, em `preview` ou sem baseline, limite por execução e o worker seguindo sem enviar o que é antigo.
 
+**Conta real, só simulação**, com o histórico antigo inteiro (1.843 itens, em quatro execuções):
+
+| Situação | Itens |
+|---|---|
+| Já no SIMKL | 1.485 |
+| Planejados, em dois títulos | 33 |
+| `numbering_divergent`, em dois títulos | 316 |
+| `episode_unknown` | 8 |
+| `missing_episode` | 1 |
+
+A retenção por numeração está correta: ver [contratos](docs/api-contracts.md#validação-ao-vivo).
+
+## Fase 9: estabilidade
+| Achado | Correção |
+|---|---|
+| Uma falha passageira do SIMKL ao renovar a autorização, no último dia de validade, interrompia a sincronização, embora a autorização ainda valesse | Usa a atual e tenta renovar de novo em 10 minutos. Vencida ou recusada pelo servidor, a falha continua explícita |
+| Não havia como ver as renovações das sessões, o que impedia concluir os testes 7 e 8 de produção | O log do worker as registra, sem credenciais, e `status` mostra a validade da autorização SIMKL |
+| `sync --backfill` não dizia de quais títulos eram os retidos | Contagem por título e motivo |
+
+O primeiro tem teste de regressão que falhava antes da correção. Contra servidores simulados: `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0 e build da imagem aprovados. No mesmo volume, `v0.1.0-rc.2` → versão nova → `rc.2` → versão nova: baseline preservada, cada item enviado uma vez e sem mudança no banco.
+
 ## Contratos
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
 1. Na VPS, voltar para `future-only` e conferir os 37 itens de anime.
-2. Simular o [backfill seletivo](docs/operations.md#enviar-parte-do-histórico-antigo) com o histórico real e decidir o que enviar.
-3. Concluir os [testes em produção](docs/production-validation.md).
+2. Decidir se os 33 itens antigos que faltam devem ser [enviados](docs/operations.md#enviar-parte-do-histórico-antigo). 32 foram marcados em lote e iriam com a data da marcação.
+3. Decidir os ADRs propostos [0011](docs/adr/0011-admin-panel.md) e [0012](docs/adr/0012-dynamic-bindings.md).
+4. Concluir os [testes em produção](docs/production-validation.md).
 
 ## Riscos e limitações
 - Ficam pendentes: especiais, filmes de anime e, com ID do IMDb, partes seguintes de animes divididos e a maior parte dos de numeração contínua. Reassistidas não são enviadas.
@@ -100,4 +123,4 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Validar o backfill seletivo só em simulação. Depois: [roadmap](docs/ROADMAP.md); os itens 4 a 6 exigem ADR aprovado.
+Mesclar as Fases 8 e 9 e publicar a próxima candidata, com autorização. Depois: [roadmap](docs/ROADMAP.md); os itens 4 a 6 exigem ADR aprovado.

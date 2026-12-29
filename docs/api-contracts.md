@@ -111,7 +111,7 @@ SOURCE_VERIFIED em N2 (`data/simkl/`, `core/tracking/`) e no NuvioMobile `84ce1e
 - Nuvio: login por senha, lista de perfis, cursor e histórico completo com mais de uma página de 900 linhas, sem repetição nem lacuna detectada.
 - Nuvio: `watched_at` em milissegundos; séries identificadas por IMDb com temporada e episódio. Existem linhas de série **sem** temporada e episódio: ficam retidas, pois enviá-las marcaria a série inteira.
 - SIMKL: device flow, `/users/settings`, `/redirect` por IMDb para série, `/tv/{id}`, `/tv/episodes/{id}` e `/sync/watched` com `{"ids":{…}}`, inclusive o estado por episódio.
-- Nos episódios avaliados até aqui, uma parte do histórico, nenhum foi retido por numeração.
+- Numeração, com o histórico antigo inteiro avaliado (1.843 itens): 316 retidos por `numbering_divergent`, em dois títulos. Em um deles, 370 dos 649 episódios têm no SIMKL número diferente do TMDB, e o histórico do Nuvio não segue nenhum dos dois. Por isso não há conversão segura.
 
 Primeira escrita, no mesmo dia, executada pelo mantenedor:
 - `/sync/history` com um episódio, por ID do SIMKL, temporada, número e `watched_at`. A releitura imediata em `/sync/watched` já o mostrou como assistido.
