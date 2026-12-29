@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -34,6 +35,8 @@ type Client struct {
 	base, email, password string
 	http                  *httpx.Client
 	now                   func() time.Time
+	// Log reports new sessions, never their contents.
+	Log *slog.Logger
 
 	mu      sync.Mutex
 	key     string
@@ -69,7 +72,7 @@ type Snapshot struct {
 // New creates a client. key may be empty: it is then taken from the backend's
 // public discovery document.
 func New(base, email, password, key string, h *httpx.Client) *Client {
-	return &Client{base: base, email: email, password: password, key: key, http: h, now: time.Now}
+	return &Client{base: base, email: email, password: password, key: key, http: h, now: time.Now, Log: slog.New(slog.DiscardHandler)}
 }
 
 func (c *Client) publishableKey(ctx context.Context) (string, error) {
@@ -144,6 +147,11 @@ func (c *Client) grant(ctx context.Context, grantType string, payload any) error
 		access: out.Access, refresh: out.Refresh, userID: out.User.ID,
 		expiresAt: c.now().Add(time.Duration(out.ExpiresIn) * time.Second),
 	}
+	msg := "sessão Nuvio iniciada"
+	if grantType == "refresh_token" {
+		msg = "sessão Nuvio renovada"
+	}
+	c.Log.Info(msg, "valid_for", (time.Duration(out.ExpiresIn) * time.Second).String())
 	return nil
 }
 
@@ -164,6 +172,7 @@ func (c *Client) authenticate(ctx context.Context, rejected string) (session, er
 		if !httpx.IsKind(err, httpx.Auth) && !httpx.IsKind(err, httpx.Invalid) && !httpx.IsKind(err, httpx.Forbidden) {
 			return session{}, err
 		}
+		c.Log.Warn("renovação da sessão Nuvio recusada; novo login", "error", err)
 	}
 	if err := c.grant(ctx, "password", map[string]string{"email": c.email, "password": c.password}); err != nil {
 		return session{}, err

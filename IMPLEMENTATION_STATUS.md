@@ -1,8 +1,8 @@
 # Status da implementação
 
-Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em produção: `v0.1.0-rc.1`.
+Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em produção: `v0.1.0-rc.2`.
 
-**Fase atual: 7.** O bridge está instalado na VPS e o suporte a anime está implementado, com leitura real aprovada e **uma** escrita real confirmada por releitura. A sincronização contínua está ativa na VPS. A Fase 6 segue aberta até concluir os testes de produção.
+**Fase atual: 12.** O bridge roda na VPS em `future-only`, com filmes, episódios e anime gravados automaticamente. As fases 8 a 12 saem na `v0.1.0-rc.3`. A Fase 6 segue aberta até concluir os testes de produção.
 
 | Fase | Situação |
 |---|---|
@@ -13,8 +13,15 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 6.4 Deploy | `v0.1.0-rc.1` [publicada](https://github.com/fecristovao/nuvio-sync-bridge/releases/tag/v0.1.0-rc.1) e instalada na VPS, [dentro da stack existente](docs/deployment.md#alternativa-dentro-de-uma-stack-existente). `doctor` sem falhas |
 | 6.5 Validação em produção | Em aberto: [testes](docs/production-validation.md). Baseline criada e `future-only` ativo; 6 itens novos sincronizados (5 filmes e 1 episódio) |
 | 7 Anime (Kitsu e IMDb) | Código e testes locais prontos. [Leitura real](docs/anime-validation.md) aprovada: os 403 itens já estavam no SIMKL. Um episódio gravado e confirmado; repetição recusada |
+| 8 Backfill seletivo | Código e testes locais prontos. Simulação real completa, também na VPS; nenhuma escrita real |
+| 9 Estabilidade | Código e testes locais prontos. Falta ver uma renovação real |
+| 10 Gerador de vínculos | [ADR-0012](docs/adr/0012-dynamic-bindings.md). Testes locais prontos; com a conta real, só lendo, gerou uma linha equivalente à em uso |
+| 11 Painel | [ADR-0011](docs/adr/0011-admin-panel.md). Testes locais prontos e conferido no navegador, na máquina de desenvolvimento. Não testado na VPS |
+| 12 Sentido inverso | Só investigação e o comando de leitura `compare`. O [ADR-0013](docs/adr/0013-reverse-sync.md) decide não gravar no Nuvio: a comparação real não achou nada faltando |
 
 ## Evidências da VPS
+Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. Depois, verificado por SSH no mesmo dia, só com leitura e autorizado pelo mantenedor: `v0.1.0-rc.2` em `future-only`; no primeiro ciclo, 37 itens de anime gravados e confirmados e 1 já presente. Nos ciclos seguintes, a cada 2 min por 55 min, nenhuma falha e nenhum reenvio. `doctor` sem falhas, 44 itens sincronizados, 1 retido (`missing_episode`), 8,4 MiB de memória, nenhum reinício e nenhuma porta aberta.
+
 Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento, integridade, Nuvio (quatro perfis, histórico completo) e SIMKL sem falhas.
 
 | Simulação | Itens |
@@ -27,6 +34,10 @@ Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento
 | `missing_episode` | 1 |
 
 O histórico inteiro aparecer como candidato indica que, **naquele momento, não havia baseline na VPS**, ou que o modo era `backfill`. Depois disso, o `status` mostrou: `future-only`, baseline com 1.844 itens, 6 sincronizados e 38 retidos, todos de anime com ID do IMDb (dois títulos). Os logs confirmam 6 gravações do worker, nenhuma falha e ciclos a cada 2 min.
+
+Código do topo de `feat/compare` testado na VPS em 2026-12-29, com autorização: imagem temporária, `SYNC_MODE=preview` e o volume da produção, com a `rc.2` em execução ao lado. `status`, `doctor`, `sync`, `sync --backfill`, `bindings` e `compare` deram os mesmos resultados do computador; a gravação foi recusada, como esperado. O backfill avaliou os 1.844 itens em cinco execuções de até 15 s. O worker em uso não falhou nem reiniciou. O painel não foi testado ali.
+
+Observado no backup: `docker pause` por 0,7 s deixa o contêiner como `unhealthy` até a verificação seguinte, em até 1 min.
 
 ## Hardening
 Cada linha confirmada tem teste de regressão que falhava antes da correção (`internal/sync/hardening_test.go`, `internal/store/store_test.go`).
@@ -76,13 +87,55 @@ Também contra servidores simulados.
 | **Conta real**, só simulação: 44 itens novos | 6 já no SIMKL; 38 planejados, todos de anime com ID do IMDb; 0 retidos |
 | Volume criado pela imagem publicada `0.1.0-rc.1` → versão nova → `rc.1` → versão nova | Baseline preservada; cada item enviado uma vez; sem mudança no banco |
 
+## Testes da Fase 8, em 2026-12-29
+Contra servidores simulados: `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0 e build da imagem aprovados. Cobrem cada filtro e seus limites de data, plano diferente do confirmado, gravação sem filtro, em `preview` ou sem baseline, limite por execução e o worker seguindo sem enviar o que é antigo.
+
+**Conta real, só simulação**, com o histórico antigo inteiro (1.843 itens, em quatro execuções):
+
+| Situação | Itens |
+|---|---|
+| Já no SIMKL | 1.485 |
+| Planejados, em dois títulos | 33 |
+| `numbering_divergent`, em dois títulos | 316 |
+| `episode_unknown` | 8 |
+| `missing_episode` | 1 |
+
+A retenção por numeração está correta: ver [contratos](docs/api-contracts.md#validação-ao-vivo).
+
+## Fase 9: estabilidade
+| Achado | Correção |
+|---|---|
+| Uma falha passageira do SIMKL ao renovar a autorização, no último dia de validade, interrompia a sincronização, embora a autorização ainda valesse | Usa a atual e tenta renovar de novo em 10 minutos. Vencida ou recusada pelo servidor, a falha continua explícita |
+| Não havia como ver as renovações das sessões, o que impedia concluir os testes 7 e 8 de produção | O log do worker as registra, sem credenciais, e `status` mostra a validade da autorização SIMKL |
+| `sync --backfill` não dizia de quais títulos eram os retidos | Contagem por título e motivo |
+| Se o histórico mudasse durante a gravação de um backfill, o resto era adiado sem avisar que o worker não o enviaria | Aviso para simular de novo e repetir |
+
+O primeiro tem teste de regressão que falhava antes da correção. Contra servidores simulados: `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0 e build da imagem aprovados. No mesmo volume, `v0.1.0-rc.2` → versão nova → `rc.2` → versão nova: baseline preservada, cada item enviado uma vez e sem mudança no banco.
+
+## Testes das Fases 10 a 12, em 2026-12-29
+Contra servidores simulados: `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0 e build da imagem aprovados. Com a conta real, só leitura e em `preview`: `status`, `doctor`, `sync`, `sync --backfill`, `bindings`, `compare` e o painel deram o resultado esperado. Nada foi gravado no SIMKL nem no Nuvio.
+
+Ensaio do worker contínuo, com a imagem em contêiner de 128 MB e servidores simulados. **Não substitui** os [testes em produção](docs/production-validation.md):
+
+| Situação | Resultado |
+|---|---|
+| SIMKL fora do ar logo após a gravação, antes da confirmação | Falha registrada, contêiner saudável; confirmado depois, sem reenvio |
+| Item novo com o SIMKL fora do ar | Enviado uma vez após a volta |
+| Nuvio fora do ar, com `docker kill` | Falha registrada; recuperado sozinho após a volta |
+| Autorização do SIMKL recusada | Renovada sem intervenção |
+| `docker restart` | Nenhum reenvio |
+
+Foram 3 itens novos e 3 gravações, com 4,5 MiB de memória ao final. A renovação da sessão do Nuvio não foi exercitada aqui, pois o encerramento forçado levou a um novo login; ela tem só teste automatizado.
+
+A revisão do código achou e corrigiu um defeito: um backfill acima de `SYNC_MAX_WRITES` pedia para repetir a simulação sem fim. Agora segue em partes.
+
 ## Contratos
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Atualizar a VPS para a `v0.1.0-rc.2`, começando em `preview` ([operação](docs/operations.md#atualizar)).
-2. Concluir os [testes em produção](docs/production-validation.md).
-3. Histórico antigo: decidir depois.
+1. Decidir se os 33 itens antigos que faltam devem ser [enviados](docs/operations.md#enviar-parte-do-histórico-antigo). 32 foram marcados em lote e iriam com a data da marcação.
+2. Atualizar a VPS para a `v0.1.0-rc.3` ([passos](docs/operations.md#atualizar)).
+3. Concluir os [testes em produção](docs/production-validation.md).
 
 ## Riscos e limitações
 - Ficam pendentes: especiais, filmes de anime e, com ID do IMDb, partes seguintes de animes divididos e a maior parte dos de numeração contínua. Reassistidas não são enviadas.
@@ -94,4 +147,4 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Atualizar a VPS em `preview`, conferir os 37 itens de anime planejados e, com autorização, voltar para `future-only`. Depois: [roadmap](docs/ROADMAP.md).
+Atualizar a VPS e observar a primeira renovação da autorização do SIMKL, prevista para 2027-01-04. Depois: [roadmap](docs/ROADMAP.md).

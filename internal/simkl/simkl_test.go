@@ -246,3 +246,56 @@ func TestWatchedAnimeShapes(t *testing.T) {
 		}
 	}
 }
+
+// Close to its end a token is renewed early. If that fails for a passing reason,
+// the token still in force is used, and the renewal is not tried at every call.
+func TestFailedEarlyRenewalUsesTheTokenStillInForce(t *testing.T) {
+	ctx := context.Background()
+	fail := func(f *fakes.Simkl, status int) {
+		f.Hook = func(w http.ResponseWriter, r *http.Request, _ func()) bool {
+			if r.URL.Path != "/oauth2/token" {
+				return false
+			}
+			w.WriteHeader(status)
+			return true
+		}
+	}
+	f, app, st := setup(t, time.Now().Add(2*time.Hour))
+	fail(f, 503)
+	c := app.Account(7, st, "p")
+	for range 3 {
+		if err := c.VerifyAccount(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := f.Count("/oauth2/token"); n != 1 {
+		t.Fatalf("%d tentativas de renovação", n)
+	}
+	c.now = func() time.Time { return time.Now().Add(renewPause + time.Second) }
+	f.ClearHook()
+	if err := c.VerifyAccount(ctx); err != nil || f.Count("/oauth2/token") != 2 {
+		t.Fatalf("não voltou a renovar: %v", err)
+	}
+	if tok, _ := st.LoadToken(ctx, 7); tok.Access != "simkl_at_1" {
+		t.Fatal("token novo não foi salvo")
+	}
+
+	// Expired, or refused by the server: there is nothing to fall back to.
+	f, app, st = setup(t, time.Now().Add(-time.Minute))
+	fail(f, 503)
+	if err := app.Account(7, st, "p").VerifyAccount(ctx); !httpx.IsKind(err, httpx.Server) {
+		t.Fatalf("err = %v", err)
+	}
+	f, app, st = setup(t, time.Now().Add(2*time.Hour))
+	f.Access = "simkl_at_x"
+	fail(f, 503)
+	if err := app.Account(7, st, "p").VerifyAccount(ctx); !httpx.IsKind(err, httpx.Server) {
+		t.Fatalf("err = %v", err)
+	}
+	// A definite refusal is reported at once, while there is time to act.
+	f, app, st = setup(t, time.Now().Add(2*time.Hour))
+	f.Refresh = "revogado"
+	if err := app.Account(7, st, "p").VerifyAccount(ctx); !httpx.IsKind(err, httpx.Invalid) {
+		t.Fatalf("err = %v", err)
+	}
+}

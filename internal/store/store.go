@@ -494,6 +494,24 @@ func (s *Store) LoadToken(ctx context.Context, account int64) (domain.Token, err
 	return t, nil
 }
 
+// Accounts lists the SIMKL accounts with a saved grant.
+func (s *Store) Accounts(ctx context.Context) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT account FROM tokens ORDER BY account")
+	if err != nil {
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("store: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // SaveToken stores the grant of a SIMKL account.
 func (s *Store) SaveToken(ctx context.Context, account int64, t domain.Token) error {
 	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO tokens (account, access, refresh, scope, expires_at) VALUES (?,?,?,?,?)`,

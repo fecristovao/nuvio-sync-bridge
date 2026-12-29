@@ -12,6 +12,7 @@ import (
 	"github.com/fecristovao/nuvio-sync-bridge/internal/domain"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/fakes"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/store"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/sync"
 )
 
 type rig struct {
@@ -191,5 +192,100 @@ func TestAnimeAnalysisIsReadOnly(t *testing.T) {
 	}
 	if _, err := r.run("sync", "--anime", "--apply"); err == nil || r.s.Count("/sync/history") != 0 {
 		t.Fatal("a análise aceitou gravar")
+	}
+}
+
+func TestSelectiveBackfill(t *testing.T) {
+	r := newRig(t)
+	r.s.Catalog["imdb:tt0000002"] = fakes.Show{SimklID: 102, Catalog: "movies"}
+	r.n.Add(fakes.Movie("tt0000002", time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)))
+	r.n.Add(fakes.Row{Profile: 1, ID: "tt0000003", Type: "series", WatchedAt: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC).UnixMilli()})
+	r.env["SYNC_MODE"] = "future-only"
+	if _, err := r.run("sync", "--backfill"); err == nil {
+		t.Fatal("aceito sem baseline")
+	}
+	if out, err := r.run("sync", "--create-baseline"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, bad := range [][]string{
+		{"--title", "tt0000001"}, {"--apply", "--expect", "1"}, {"--backfill", "--apply"}, {"--backfill", "--expect", "1"},
+		{"--backfill", "--apply", "--expect", "2"}, // no filter
+		{"--backfill", "--only", "x"}, {"--backfill", "--anime"}, {"--backfill", "--create-baseline"}, {"--backfill", "--type", "filme"},
+		{"--backfill", "--since", "01/10/2026"}, {"--backfill", "--since", "2026-10-02", "--until", "2026-10-01"}, {"--backfill", "--title", "a,,b"},
+		{"--backfill", "--title", "tt9999999"},
+	} {
+		if out, err := r.run(append([]string{"sync"}, bad...)...); err == nil {
+			t.Errorf("aceito: %v\n%s", bad, out)
+		}
+	}
+	args := []string{"sync", "--backfill", "--since", "2026-10-01", "--until", "2026-10-01"}
+	out, err := r.run(args...)
+	if err != nil || !strings.Contains(out, "--apply --expect 1") || !strings.Contains(out, "tt0000002: 1") || !strings.Contains(out, "tt0000003 (missing_episode): 1") || strings.Contains(out, "tt0000001") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if r.s.Count("/sync/history") != 0 {
+		t.Fatal("a simulação gravou")
+	}
+	if out, err := r.run(append(args, "--apply", "--expect", "2")...); err == nil || r.s.Count("/sync/history") != 0 {
+		t.Fatalf("gravou um plano diferente: %s", out)
+	}
+	if out, err := r.run(append(args, "--apply", "--expect", "1")...); err != nil || !r.s.Has("102") || r.s.Has("101") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestBackfillSaysWhatItLeftOut(t *testing.T) {
+	const warning = "Parte do plano não foi enviada"
+	for _, tt := range []struct {
+		deferred int
+		applied  bool
+		want     bool
+	}{{3, true, true}, {0, true, false}, {3, false, false}} {
+		var out strings.Builder
+		printBackfill(&out, &sync.Report{Deferred: tt.deferred}, tt.applied)
+		if strings.Contains(out.String(), warning) != tt.want {
+			t.Errorf("%+v: %q", tt, out.String())
+		}
+	}
+}
+
+// A plan above the limit can still be written, one part at a time.
+func TestBackfillAboveTheLimit(t *testing.T) {
+	r := newRig(t)
+	r.s.Catalog["imdb:tt0000002"] = fakes.Show{SimklID: 102, Catalog: "movies"}
+	r.n.Add(fakes.Movie("tt0000002", time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)))
+	r.env["SYNC_MODE"], r.env["SYNC_MAX_WRITES"] = "future-only", "1"
+	if out, err := r.run("sync", "--create-baseline"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for part := range 2 {
+		out, err := r.run("sync", "--backfill", "--type", "movie")
+		if err != nil || !strings.Contains(out, "--apply --expect 1") || strings.Contains(out, "Ficam mais 1") != (part == 0) {
+			t.Fatalf("parte %d: %v\n%s", part, err, out)
+		}
+		if out, err := r.run("sync", "--backfill", "--type", "movie", "--apply", "--expect", "1"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	if !r.s.Has("101") || !r.s.Has("102") {
+		t.Fatal("faltou enviar")
+	}
+}
+
+func TestBackfillAsksToRepeatWhileTitlesAreUnknown(t *testing.T) {
+	r := newRig(t)
+	for i := 100; i < 125; i++ { // more than one run looks up
+		id := fmt.Sprintf("tt0000%d", i)
+		r.s.Catalog["imdb:"+id] = fakes.Show{SimklID: int64(1000 + i), Catalog: "movies"}
+		r.n.Add(fakes.Movie(id, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)))
+	}
+	if out, err := r.run("sync", "--create-baseline"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := r.run("sync", "--backfill"); err != nil || strings.Contains(out, "--expect") || !strings.Contains(out, "Repita a simulação") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := r.run("sync", "--backfill"); err != nil || !strings.Contains(out, "--expect 26") {
+		t.Fatalf("%v\n%s", err, out)
 	}
 }

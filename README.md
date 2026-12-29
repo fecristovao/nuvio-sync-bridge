@@ -46,7 +46,7 @@ SIMKL_CLIENT_ID=
 2. Descubra os identificadores e autorize o SIMKL:
 
 ```sh
-b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.2 "$@"; }
+b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.3 "$@"; }
 b profiles
 b simkl-login
 ```
@@ -80,6 +80,7 @@ Para gravar de verdade, siga a [validação real](docs/live-validation.md). Para
 | `SYNC_INTERVAL` | `5m` | Intervalo entre verificações, de `1m` a `24h` |
 | `SYNC_MAX_WRITES` | `200` | Máximo de itens tratados por ciclo |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error` |
+| `PANEL_ADDR`, `PANEL_PASSWORD` | | [Painel](docs/panel.md) somente leitura, desligado se vazio |
 
 Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso com Docker secrets.
 
@@ -94,11 +95,15 @@ Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso
 | `simkl-login` | Autoriza uma conta SIMKL | Não |
 | `sync` | Simula um ciclo | Não |
 | `sync --anime` | Simula todos os animes do Kitsu, inclusive os antigos | Não |
+| `compare` | Mostra o que o SIMKL tem e o Nuvio não | Não |
+| `bindings --profile N` | Monta a linha `BRIDGE_BINDINGS` | Não |
+| `sync --backfill [filtros]` | Simula o envio de parte do [histórico antigo](docs/operations.md#enviar-parte-do-histórico-antigo) | Não |
+| `sync --backfill FILTROS --apply --expect N` | Envia exatamente o que a simulação mostrou | **Sim** |
 | `sync --apply [--only CHAVE]` | Executa um ciclo, ou envia um único item | **Sim** |
 | `run` | Roda continuamente; é o padrão da imagem | Conforme `SYNC_MODE` |
 
 ## Segurança
-- Sem porta aberta, sem root e com sistema de arquivos somente leitura.
+- Sem porta aberta por padrão, sem root e com sistema de arquivos somente leitura.
 - Senhas e tokens não aparecem nos logs. Os tokens do SIMKL ficam no volume `/data`: trate-o como segredo.
 - O perfil e a conta são conferidos de novo antes de cada gravação. Um perfil sem vínculo nunca é enviado.
 

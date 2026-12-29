@@ -19,8 +19,31 @@ Em uma [stack existente](deployment.md#alternativa-dentro-de-uma-stack-existente
 
 O healthcheck do contêiner mede só se o worker está vivo; API fora do ar não o reinicia. Logs em JSON, no Dozzle ou no Dokploy, sem títulos nem credenciais. Erros e motivos: [troubleshooting.md](troubleshooting.md).
 
+## Enviar parte do histórico antigo
+A partir da `v0.1.0-rc.3`. O que existia antes da baseline não é enviado sozinho. `--backfill` escolhe uma parte, sem mudar `SYNC_MODE`:
+
+```sh
+b sync --backfill                                         # simula tudo o que é antigo
+b sync --backfill --title tt0000001,tt0000002             # por título, com o ID do Nuvio
+b sync --backfill --type movie --since 2026-01-01 --until 2026-06-30
+```
+
+| Filtro | Uso |
+|---|---|
+| `--title` | Um ou mais IDs, separados por vírgula, como aparecem em `inspect-history` |
+| `--type` | `movie`, `series` ou `anime`. `anime` é só ID do Kitsu; anime com ID do IMDb conta como `series` |
+| `--since`, `--until` | Data em que foi assistido, em UTC. Os dois dias são incluídos |
+
+1. Simule. Se a saída pedir, repita: cada execução identifica até 20 títulos novos.
+2. Confira a lista. Itens marcados em lote entram no SIMKL com a data da marcação, e **o worker não desfaz gravações**.
+3. Repita o comando com `--apply --expect N`, com o N da simulação. Se o plano tiver mudado, nada é gravado.
+
+Gravar exige ao menos um filtro e não funciona em `SYNC_MODE=preview`. Cada execução grava até `SYNC_MAX_WRITES` itens; se houver mais, grave a parte e simule de novo.
+
 ## Vincular outro perfil ou outra conta SIMKL
 Um perfil sem vínculo nunca é sincronizado. Cada perfil precisa de uma conta SIMKL diferente.
+
+A partir da `v0.1.0-rc.3`, os passos 2 e 3 viram `b bindings --profile INDEX --name NOME`: ele confere o perfil e a conta e imprime a linha `BRIDGE_BINDINGS` inteira, com os vínculos atuais mantidos. Não altera nada; cole a linha na configuração e faça **Deploy**. `b bindings --remove NOME` faz o mesmo para retirar um vínculo.
 
 1. `b simkl-login`. Abra o link em uma janela anônima, **conectado à conta SIMKL desse perfil**, e anote o `simkl_account_id`. O aviso de que nenhuma associação usa a conta é esperado.
 2. `b profiles` para os IDs do perfil.
@@ -32,7 +55,7 @@ Um perfil sem vínculo nunca é sincronizado. Cada perfil precisa de uma conta S
 Para remover um vínculo, tire o item de `BRIDGE_BINDINGS`. O estado fica guardado, caso volte.
 
 ## Perfil recriado no Nuvio
-O UUID muda e o vínculo para. Atualize `BRIDGE_BINDINGS` e crie a baseline como acima.
+O UUID muda e o vínculo para. Atualize `BRIDGE_BINDINGS` e crie a baseline como acima. Com `bindings`, retire antes o vínculo antigo. Se só o índice mudou, `bindings --profile NOVO_INDEX` corrige a linha e o estado continua valendo.
 
 ## Reautorizar o SIMKL
 `b simkl-login` com a mesma conta. Baseline e estado são preservados. A autorização expira após 180 dias sem uso.

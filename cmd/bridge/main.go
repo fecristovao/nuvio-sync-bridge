@@ -14,16 +14,19 @@ import (
 	"os/signal"
 	"slices"
 	"sort"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
 
 	"github.com/fecristovao/nuvio-sync-bridge/internal/config"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/domain"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/health"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/httpx"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/logging"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/mapping"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/nuvio"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/panel"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/simkl"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/store"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/sync"
@@ -38,7 +41,9 @@ const usage = `uso: bridge <comando> [opções]
   profiles          lista os perfis Nuvio e seus identificadores
   inspect-history   resume o histórico assistido de um perfil
   simkl-login       autoriza uma conta SIMKL pelo device flow
+  bindings          monta a linha BRIDGE_BINDINGS, sem alterar nada
   sync              executa um ciclo; sem --apply apenas mostra o plano
+  compare           mostra o que o SIMKL tem e o Nuvio não, sem gravar
   run               executa continuamente conforme SYNC_MODE
   status            mostra o estado salvo de cada associação, sem usar a rede
   healthcheck       verifica se o worker está vivo, não as integrações
@@ -97,6 +102,16 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 		cmd = func(ctx context.Context, a *app) error { return a.login(ctx) }
 	case "run":
 		cmd = func(ctx context.Context, a *app) error { return a.run(ctx) }
+	case "compare":
+		binding := fs.String("binding", "", "nome da associação (obrigatório se houver mais de uma)")
+		cmd = func(ctx context.Context, a *app) error { return a.compare(ctx, *binding) }
+	case "bindings":
+		var o bindingOptions
+		fs.IntVar(&o.profile, "profile", 0, "INDEX do perfil Nuvio a vincular")
+		fs.Int64Var(&o.account, "account", 0, "simkl_account_id; dispensável se houver uma só conta livre")
+		fs.StringVar(&o.name, "name", "", "nome do vínculo; por padrão, o atual ou perfil-N")
+		fs.StringVar(&o.remove, "remove", "", "retira o vínculo com este nome")
+		cmd = func(ctx context.Context, a *app) error { return a.bindings(ctx, o) }
 	case "inspect-history":
 		profile := fs.Int("profile", 0, "profile_index do Nuvio (obrigatório)")
 		limit := fs.Int("limit", 20, "quantidade de itens exibidos")
@@ -107,6 +122,12 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 		fs.StringVar(&o.only, "only", "", "sincroniza somente a chave informada, como 'tt0111161|-|-'")
 		fs.BoolVar(&o.apply, "apply", false, "grava no SIMKL; sem esta opção apenas mostra o plano")
 		fs.BoolVar(&o.anime, "anime", false, "simula todos os episódios do Kitsu, inclusive os antigos; nunca grava")
+		fs.BoolVar(&o.backfill, "backfill", false, "considera só o histórico antigo, da baseline; combine com os filtros abaixo")
+		fs.StringVar(&o.titles, "title", "", "com --backfill: IDs de títulos do Nuvio, separados por vírgula")
+		fs.StringVar(&o.kind, "type", "", "com --backfill: movie, series ou anime (só ID do Kitsu)")
+		fs.StringVar(&o.since, "since", "", "com --backfill: assistidos a partir de AAAA-MM-DD (UTC)")
+		fs.StringVar(&o.until, "until", "", "com --backfill: assistidos até AAAA-MM-DD, inclusive (UTC)")
+		fs.IntVar(&o.expect, "expect", 0, "com --backfill --apply: quantidade planejada na simulação; se mudar, nada é gravado")
 		fs.BoolVar(&o.baseline, "create-baseline", false, "marca o histórico atual como antigo; não grava no SIMKL")
 		fs.BoolVar(&o.replace, "replace-baseline", false, "com --create-baseline, substitui a baseline existente")
 		cmd = func(ctx context.Context, a *app) error { return a.sync(ctx, o) }
@@ -126,6 +147,9 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 	}
 	a := &app{cfg: cfg, out: out, log: logging.New(errOut, cfg.LogLevel), owner: rand.Text()}
 	a.simkl = simkl.NewApp(cfg.SimklBaseURL, cfg.SimklClientID, version, 60*time.Second)
+	if name == "run" { // commands print to the terminal instead
+		a.simkl.Log = a.log
+	}
 	return cmd(ctx, a)
 }
 
@@ -253,11 +277,17 @@ func (a *app) engine(b config.Binding, src sync.Source, st *store.Store) *sync.E
 }
 
 type syncOptions struct {
-	binding, only                   string
-	anime, apply, baseline, replace bool
+	binding, only                             string
+	titles, kind, since, until                string
+	expect                                    int
+	anime, apply, backfill, baseline, replace bool
 }
 
 func (a *app) sync(ctx context.Context, o syncOptions) error {
+	filter, err := o.filter()
+	if err != nil {
+		return err
+	}
 	if o.anime && (o.apply || o.baseline || o.only != "") {
 		return errors.New("--anime só simula; não combina com --apply, --only ou --create-baseline")
 	}
@@ -289,9 +319,12 @@ func (a *app) sync(ctx context.Context, o syncOptions) error {
 		fmt.Fprintf(a.out, "Baseline criada com %d itens. Nada foi gravado no SIMKL.\n", n)
 		return nil
 	}
-	rep, err := e.Cycle(ctx, sync.Options{Apply: o.apply, Only: o.only, Anime: o.anime})
+	rep, err := e.Cycle(ctx, sync.Options{Apply: o.apply, Only: o.only, Anime: o.anime, Backfill: filter, Expect: o.expect})
 	if rep != nil {
 		printReport(a.out, rep, o.apply)
+		if filter != nil {
+			printBackfill(a.out, rep, o.apply)
+		}
 		if o.anime {
 			for _, key := range slices.Sorted(maps.Keys(rep.HeldKeys)) {
 				fmt.Fprintf(a.out, "  %q retido: %s\n", key, rep.HeldKeys[key])
@@ -299,6 +332,93 @@ func (a *app) sync(ctx context.Context, o syncOptions) error {
 		}
 	}
 	return err
+}
+
+// filter reads the backfill options, or returns nil when they are not in use.
+func (o syncOptions) filter() (*sync.Filter, error) {
+	if !o.backfill {
+		if o.titles != "" || o.kind != "" || o.since != "" || o.until != "" || o.expect != 0 {
+			return nil, errors.New("--title, --type, --since, --until e --expect exigem --backfill")
+		}
+		return nil, nil
+	}
+	if o.only != "" || o.anime || o.baseline || o.replace {
+		return nil, errors.New("--backfill não combina com --only, --anime ou --create-baseline")
+	}
+	if o.apply != (o.expect > 0) {
+		return nil, errors.New("para gravar com --backfill, use --apply e --expect N juntos, com N da simulação")
+	}
+	f := &sync.Filter{}
+	if o.titles != "" {
+		for _, id := range strings.Split(o.titles, ",") {
+			if id = strings.TrimSpace(id); id == "" {
+				return nil, errors.New("--title tem um ID vazio")
+			}
+			f.Titles = append(f.Titles, id)
+		}
+	}
+	switch o.kind {
+	case "":
+	case "movie":
+		f.Kind = domain.Movie
+	case "series":
+		f.Kind = domain.Episode
+	case "anime":
+		f.Kind = domain.Anime
+	default:
+		return nil, errors.New("--type deve ser movie, series ou anime")
+	}
+	var err error
+	if o.since != "" {
+		if f.Since, err = time.Parse(time.DateOnly, o.since); err != nil {
+			return nil, errors.New("--since deve estar no formato AAAA-MM-DD")
+		}
+	}
+	if o.until != "" {
+		if f.Until, err = time.Parse(time.DateOnly, o.until); err != nil {
+			return nil, errors.New("--until deve estar no formato AAAA-MM-DD")
+		}
+		f.Until = f.Until.AddDate(0, 0, 1) // the whole day
+	}
+	if !f.Since.IsZero() && !f.Until.IsZero() && !f.Since.Before(f.Until) {
+		return nil, errors.New("--since é posterior a --until")
+	}
+	return f, nil
+}
+
+// printBackfill sums the plan by title and says how to go on.
+func printBackfill(out io.Writer, r *sync.Report, applied bool) {
+	perTitle := map[string]int{}
+	for _, p := range r.Planned {
+		id, _, _ := strings.Cut(p.Key, "|")
+		perTitle[id]++
+	}
+	if len(perTitle) > 0 {
+		fmt.Fprintln(out, "planejados por título:")
+		printCounts(out, perTitle)
+	}
+	held := map[string]int{}
+	for key, reason := range r.HeldKeys {
+		id, _, _ := strings.Cut(key, "|")
+		held[id+" ("+string(reason)+")"]++
+	}
+	if len(held) > 0 {
+		fmt.Fprintln(out, "retidos por título:")
+		printCounts(out, held)
+	}
+	switch {
+	case applied && r.Deferred > 0:
+		// The worker never sends old items by itself.
+		fmt.Fprintln(out, "Parte do plano não foi enviada: passou do limite por execução ou o histórico mudou. Simule de novo e repita.")
+	case applied:
+	case r.Unresolved > 0:
+		fmt.Fprintf(out, "Ainda há %d títulos por identificar. Repita a simulação antes de gravar.\n", r.Unresolved)
+	case len(r.Planned) > 0:
+		fmt.Fprintf(out, "Para gravar exatamente este plano, repita com: --apply --expect %d\n", len(r.Planned))
+		if r.Deferred > 0 {
+			fmt.Fprintf(out, "Ficam mais %d para depois: grave esta parte e simule de novo.\n", r.Deferred)
+		}
+	}
 }
 
 func pick(bs []config.Binding, name string) (config.Binding, error) {
@@ -341,6 +461,7 @@ func (a *app) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	src.Log = a.log
 	st, err := store.Open(ctx, a.cfg.DataDir)
 	if err != nil {
 		return err
@@ -355,6 +476,18 @@ func (a *app) run(ctx context.Context) error {
 	}
 	a.log.Info("worker iniciado", "version", version, "mode", a.cfg.Mode, "bindings", len(r.Engines), "interval", a.cfg.Interval.String())
 	defer a.log.Info("worker encerrado")
+	if a.cfg.PanelAddr != "" {
+		ctx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			load := func(ctx context.Context) (*panel.View, error) { return a.view(ctx, st) }
+			if err := panel.Serve(ctx, a.cfg.PanelAddr, panel.Handler(a.cfg.PanelPassword, load, a.log), a.log); err != nil {
+				a.log.Error("painel indisponível; a sincronização continua", "error", err)
+			}
+		}()
+		defer func() { cancel(); <-done }() // before the store closes
+	}
 	return r.Run(ctx)
 }
 
@@ -423,87 +556,6 @@ func (a *app) doctor(ctx context.Context) error {
 		return errors.New("há verificações com falha")
 	}
 	return nil
-}
-
-// status reads only the local state, so it also works while a service is down.
-func (a *app) status(ctx context.Context, listPending bool) error {
-	st, err := store.Open(ctx, a.cfg.DataDir)
-	if err != nil {
-		return err
-	}
-	defer st.Close()
-	alive := "ativo"
-	if err := health.Check(a.cfg.DataDir, time.Now()); err != nil {
-		alive = err.Error()
-	}
-	size, err := st.Size(ctx)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(a.out, "worker: %s\nmodo: %s\nbanco: %.1f de %d MiB\n", alive, a.cfg.Mode, float64(size)/(1<<20), store.MaxBytes>>20)
-	for _, b := range a.cfg.Bindings {
-		saved, err := st.LoadBinding(ctx, b.ID())
-		if err != nil {
-			return err
-		}
-		act, err := st.LoadActivity(ctx, b.ID())
-		if err != nil {
-			return err
-		}
-		items, err := st.Items(ctx, b.ID())
-		if err != nil {
-			return err
-		}
-		baseline := "ausente"
-		if saved.HasBaseline {
-			baseline = "criada"
-		}
-		fmt.Fprintf(a.out, "\n%s\n  baseline: %s\n  Nuvio respondeu: %s\n  SIMKL respondeu: %s\n  última sincronização completa: %s\n",
-			b.Name, baseline, ago(act.NuvioOK), ago(act.SimklOK), ago(act.Success))
-		if act.Failure != "" {
-			fmt.Fprintf(a.out, "  FALHA no último ciclo, %s: %s\n", ago(act.FailureAt), logging.Scrub(act.Failure))
-		}
-		counts := map[string]int{}
-		for _, it := range items {
-			name := string(it.State)
-			if it.State == store.Pending && it.Reason != "" {
-				name += " (" + string(it.Reason) + ")"
-			}
-			counts[name]++
-		}
-		fmt.Fprintf(a.out, "  itens: %d\n", len(items))
-		printCounts(a.out, counts)
-		if listPending {
-			if err := printPending(a.out, items); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func printPending(out io.Writer, items map[string]store.Item) error {
-	var keys []string
-	for key, it := range items {
-		if it.State == store.Pending {
-			keys = append(keys, key)
-		}
-	}
-	sort.Strings(keys)
-	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "  PENDENTE\tMOTIVO\tTENTATIVAS\tPRÓXIMA TENTATIVA")
-	for _, key := range keys {
-		it := items[key]
-		reason, next := "aguardando envio", "próximo ciclo"
-		if it.Reason != "" {
-			reason = string(it.Reason)
-		}
-		if it.RetryAt.After(time.Now()) {
-			next = it.RetryAt.UTC().Format(time.RFC3339)
-		}
-		fmt.Fprintf(w, "  %q\t%s\t%d\t%s\n", key, reason, it.Attempts, next)
-	}
-	return w.Flush()
 }
 
 func ago(t time.Time) string {

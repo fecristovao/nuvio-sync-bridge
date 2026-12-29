@@ -47,7 +47,7 @@ docker run --rm -v nuvio-sync-bridge-data:/data alpine ls -lan /data
 2. Em **Environment**, com o interruptor de criar o `.env` ligado, se houver:
 
 ```
-BRIDGE_VERSION=0.1.0-rc.2
+BRIDGE_VERSION=0.1.0-rc.3
 NUVIO_EMAIL=
 NUVIO_PASSWORD=''
 SIMKL_CLIENT_ID=
@@ -65,7 +65,7 @@ Na VPS:
 
 ```sh
 b() { docker exec -it "$(docker ps -qf volume=nuvio-sync-bridge-data)" /bridge "$@"; }
-b version       # 0.1.0-rc.2
+b version       # 0.1.0-rc.3
 b status        # baseline: criada; synced maior que zero
 b profiles
 b doctor        # tudo OK

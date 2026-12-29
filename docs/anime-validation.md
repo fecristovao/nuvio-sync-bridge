@@ -49,4 +49,4 @@ Atualize em `preview`, como em [operations.md](operations.md#atualizar). Em `fut
 |---|---|
 | A. Leitura | Aprovada em 2026-12-29: 403 itens, todos já no SIMKL; 0 planejados, 0 retidos ([evidências](api-contracts.md#validação-ao-vivo)). Anime dividido conferido só no catálogo |
 | B. Uma escrita | Gravada e confirmada por releitura em 2026-12-29, com ID do IMDb; a repetição foi recusada e os outros 37 itens seguem só planejados. Conferida no site pelo mantenedor. Com ID do Kitsu o formato de escrita é o mesmo, mas nenhum item novo apareceu ainda |
-| C. Produção | Pendente |
+| C. Produção | Aprovada para ID do IMDb em 2026-12-29: 37 episódios gravados e confirmados na VPS, sem reenvio. Com ID do Kitsu, pendente |

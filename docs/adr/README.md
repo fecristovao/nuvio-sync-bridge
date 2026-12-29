@@ -14,3 +14,6 @@ Use ADRs curtos, numerados e versionados. Estados: Proposto, Aceito, Rejeitado, 
 | [0008](0008-native-simkl.md) | Worker mantido apesar do SIMKL nativo do Nuvio | Aceito |
 | [0009](0009-anime-kitsu.md) | Sincronizar anime identificado pelo Kitsu | Aceito |
 | [0010](0010-anime-imdb.md) | Sincronizar anime identificado pelo IMDb | Aceito |
+| [0011](0011-admin-panel.md) | Painel administrativo somente leitura | Aceito |
+| [0012](0012-dynamic-bindings.md) | Vínculos gerenciados pela CLI | Aceito |
+| [0013](0013-reverse-sync.md) | Não sincronizar do SIMKL para o Nuvio por enquanto | Aceito |

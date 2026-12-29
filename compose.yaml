@@ -14,6 +14,9 @@ services:
       SYNC_INTERVAL: ${SYNC_INTERVAL:-5m}
       SYNC_MAX_WRITES: ${SYNC_MAX_WRITES:-200}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Painel desligado por padrão: docs/panel.md
+      PANEL_ADDR: ${PANEL_ADDR:-}
+      PANEL_PASSWORD: ${PANEL_PASSWORD:-}
       GOMEMLIMIT: 96MiB
     volumes:
       - bridge-data:/data

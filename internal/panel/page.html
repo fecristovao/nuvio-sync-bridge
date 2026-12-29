@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="60">
+<title>Nuvio Sync Bridge</title>
+<style>{{style}}</style>
+</head>
+<body>
+{{- $now := .At}}
+<header>
+<h1>Nuvio Sync Bridge</h1>
+<p>Versão {{.Version}} · modo <strong>{{.Mode}}</strong> · banco {{printf "%.1f" (mib .Size)}} de {{printf "%.0f" (mib .Limit)}} MiB</p>
+{{if .Worker}}<p class="bad">Worker: {{.Worker}}</p>{{else}}<p class="good">Worker ativo</p>{{end}}
+{{if eq .Mode "preview"}}<p class="warn">Em preview nada é gravado no SIMKL.</p>{{end}}
+</header>
+<main>
+{{range .Bindings}}
+<section>
+<h2>{{.Name}}</h2>
+{{if .Failure}}<p class="bad">Falha no último ciclo, em {{time .FailureAt}}: {{.Failure}}</p>{{end}}
+{{if not .HasBaseline}}<p class="warn">Baseline ausente: em future-only este vínculo não grava.</p>{{end}}
+{{if .TokenMissing}}<p class="bad">Conta SIMKL não autorizada: execute simkl-login.</p>
+{{else if past .TokenUntil $now}}<p class="bad">Autorização SIMKL vencida em {{time .TokenUntil}}.</p>{{end}}
+<dl>
+<dt>Última sincronização completa</dt><dd>{{time .Success}}</dd>
+<dt>Nuvio respondeu</dt><dd>{{time .NuvioOK}}</dd>
+<dt>SIMKL respondeu</dt><dd>{{time .SimklOK}}</dd>
+{{if not .TokenMissing}}<dt>Autorização SIMKL válida até</dt><dd>{{time .TokenUntil}}</dd>{{end}}
+<dt>Itens</dt><dd>{{.Total}}</dd>
+{{range .Counts}}<dt class="sub">{{.Name}}</dt><dd>{{.N}}</dd>
+{{end}}</dl>
+{{if .Pending}}
+<details>
+<summary>Pendentes ({{len .Pending}})</summary>
+<div class="scroll"><table>
+<thead><tr><th>Item</th><th>Motivo</th><th>Tentativas</th><th>Próxima tentativa</th></tr></thead>
+<tbody>
+{{range first .Pending}}<tr><td><code>{{.Key}}</code></td><td>{{or .Reason "aguardando envio"}}</td><td>{{.Attempts}}</td><td>{{if .Next.IsZero}}próximo ciclo{{else}}{{time .Next}}{{end}}</td></tr>
+{{end}}</tbody>
+</table></div>
+{{with rest .Pending}}<p>E mais {{.}}. Veja todos com <code>status --pending</code>.</p>{{end}}
+</details>
+{{end}}
+</section>
+{{else}}
+<p>Nenhum vínculo configurado.</p>
+{{end}}
+</main>
+<footer><p>Lido em {{time .At}}. Atualiza a cada minuto. Somente leitura.</p></footer>
+</body>
+</html>

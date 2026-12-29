@@ -8,6 +8,8 @@ Comece por `bridge status`, que mostra o último erro de cada associação, e `b
 | `nuvio auth/password: invalid` | E-mail ou senha incorretos. |
 | `o perfil N foi recriado`, `mudou do índice` ou `identidade ambígua` | O perfil não é mais o da associação. Nada é gravado. Rode `profiles` e revise. |
 | `simkl … auth` ou `invalid_grant` | Autorização revogada ou sem uso por 180 dias. Rode `simkl-login`. |
+| `autorização SIMKL: VENCIDA` em `status` | O worker renova um dia antes do fim; vencida, ele não conseguiu. Veja o erro no mesmo `status`; se a autorização foi recusada, rode `simkl-login`. |
+| `renovação da autorização SIMKL adiada` no log | O SIMKL falhou ao renovar, mas a autorização atual ainda vale. Nova tentativa em 10 minutos. |
 | `simkl … quota` | Cota diária esgotada, `client_id` incorreto ou bloqueio temporário (412). O worker espera sozinho. |
 | `… contract` | A resposta mudou de formato. Nada é gravado. Compare com [api-contracts.md](api-contracts.md). |
 | `histórico mudou durante a leitura` | Atividade no Nuvio durante a paginação. O próximo ciclo tenta de novo. |
@@ -30,6 +32,9 @@ Comece por `bridge status`, que mostra o último erro de cada associação, e `b
 | `write_unconfirmed` | O SIMKL aceitou, mas a releitura não mostrou. Repetido com espera crescente. |
 | `write_rejected` | O SIMKL recusou o item. Nova tentativa em 24 h. |
 | `invalid_id`, `unsupported_id`, `invalid_type`, `missing_episode`, `type_mismatch` | Dados do Nuvio insuficientes para identificar o item. |
+
+## Série com muitos itens em `numbering_divergent`
+Algumas séries, sobretudo desenhos com vários segmentos por episódio, têm uma numeração em cada catálogo. O worker não converte, pois marcaria episódios errados. `sync --backfill` mostra a contagem por título. Marque esses episódios direto no SIMKL.
 
 ## O item assistido na TV não aparece
 1. `inspect-history --profile N` mostra o item? Se não, ele não chegou ao Nuvio Sync: confira login e perfil na TV.

@@ -95,6 +95,11 @@ SOURCE_VERIFIED por S1 em `/guides/anime` (Path B), `/api-reference/simkl/get-an
 - Escrita: `anime[]` com `ids` e `episodes[]`, sem temporada. O servidor converte `episodes[]` em temporada 1 (`/add-to-history`).
 - Leitura: `/sync/all-items` mostra anime na temporada 1. `/sync/watched` com `type: anime` também (LIVE_VERIFIED; a documentação não traz exemplo). O worker aceita só a temporada 1 e retém o resto.
 
+### Biblioteca
+SOURCE_VERIFIED em `/api-reference/simkl/get-all-items` e lido ao vivo por `compare`.
+- `GET /sync/all-items/{movies|shows|anime}`: `{}` ou `null` quando vazio. Episódios só com `extended=full` e `include_all_episodes=original`; podem ser menos que `watched_episodes_count`.
+- Baixar tudo só por ação de uma pessoa, nunca em um temporizador.
+
 ### Lacunas
 - `Location` de `/redirect` quando nada é encontrado: UNVERIFIED. Só aceitamos o formato documentado; o resto é "não resolvido".
 - Formato do item em `/sync/watched`: a prosa e os exemplos usam `{"ids":{…}}`, o schema OpenAPI sugere IDs na raiz. Usamos o dos exemplos, confirmado ao vivo.
@@ -109,9 +114,10 @@ SOURCE_VERIFIED em N2 (`data/simkl/`, `core/tracking/`) e no NuvioMobile `84ce1e
 
 **LIVE_VERIFIED**
 - Nuvio: login por senha, lista de perfis, cursor e histórico completo com mais de uma página de 900 linhas, sem repetição nem lacuna detectada.
+- Nuvio: a sessão veio com validade de 168 h (`expires_in`).
 - Nuvio: `watched_at` em milissegundos; séries identificadas por IMDb com temporada e episódio. Existem linhas de série **sem** temporada e episódio: ficam retidas, pois enviá-las marcaria a série inteira.
 - SIMKL: device flow, `/users/settings`, `/redirect` por IMDb para série, `/tv/{id}`, `/tv/episodes/{id}` e `/sync/watched` com `{"ids":{…}}`, inclusive o estado por episódio.
-- Nos episódios avaliados até aqui, uma parte do histórico, nenhum foi retido por numeração.
+- Numeração, com o histórico antigo inteiro avaliado (1.843 itens): 316 retidos por `numbering_divergent`, em dois títulos. Em um deles, 370 dos 649 episódios têm no SIMKL número diferente do TMDB, e o histórico do Nuvio não segue nenhum dos dois. Por isso não há conversão segura.
 
 Primeira escrita, no mesmo dia, executada pelo mantenedor:
 - `/sync/history` com um episódio, por ID do SIMKL, temporada, número e `watched_at`. A releitura imediata em `/sync/watched` já o mostrou como assistido.
