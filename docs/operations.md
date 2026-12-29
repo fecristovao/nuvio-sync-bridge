@@ -43,6 +43,8 @@ Gravar exige ao menos um filtro e não funciona em `SYNC_MODE=preview`. Cada exe
 ## Vincular outro perfil ou outra conta SIMKL
 Um perfil sem vínculo nunca é sincronizado. Cada perfil precisa de uma conta SIMKL diferente.
 
+Nas versões com o comando `bindings`, os passos 2 e 3 viram `b bindings --profile INDEX --name NOME`: ele confere o perfil e a conta e imprime a linha `BRIDGE_BINDINGS` inteira, com os vínculos atuais mantidos. Não altera nada; cole a linha na configuração e faça **Deploy**. `b bindings --remove NOME` faz o mesmo para retirar um vínculo.
+
 1. `b simkl-login`. Abra o link em uma janela anônima, **conectado à conta SIMKL desse perfil**, e anote o `simkl_account_id`. O aviso de que nenhuma associação usa a conta é esperado.
 2. `b profiles` para os IDs do perfil.
 3. Acrescente um item a `BRIDGE_BINDINGS`, com outro `name`, sem alterar os existentes, e faça **Deploy**.
@@ -53,7 +55,7 @@ Um perfil sem vínculo nunca é sincronizado. Cada perfil precisa de uma conta S
 Para remover um vínculo, tire o item de `BRIDGE_BINDINGS`. O estado fica guardado, caso volte.
 
 ## Perfil recriado no Nuvio
-O UUID muda e o vínculo para. Atualize `BRIDGE_BINDINGS` e crie a baseline como acima.
+O UUID muda e o vínculo para. Atualize `BRIDGE_BINDINGS` e crie a baseline como acima. Com `bindings`, retire antes o vínculo antigo. Se só o índice mudou, `bindings --profile NOVO_INDEX` corrige a linha e o estado continua valendo.
 
 ## Reautorizar o SIMKL
 `b simkl-login` com a mesma conta. Baseline e estado são preservados. A autorização expira após 180 dias sem uso.

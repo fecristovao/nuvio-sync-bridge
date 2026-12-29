@@ -25,5 +25,8 @@ Começar pela segunda: um comando que lista perfis e contas autorizadas e imprim
 ## Validação e critérios de aceitação
 A saída do comando precisa ser aceita pela própria validação de `BRIDGE_BINDINGS`; perfil inexistente ou conta sem autorização são recusados.
 
+## Notas de implementação
+Implementado em `feat/bindings-command` para avaliação, antes da decisão. Sem mesclar nem publicar. O comando também confere no SIMKL se a autorização salva é mesmo da conta informada.
+
 ## Gatilhos para revisão
 Vínculos mudando com frequência, ou um painel que precise editá-los.

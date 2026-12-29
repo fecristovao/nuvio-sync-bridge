@@ -15,6 +15,7 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 7 Anime (Kitsu e IMDb) | Código e testes locais prontos. [Leitura real](docs/anime-validation.md) aprovada: os 403 itens já estavam no SIMKL. Um episódio gravado e confirmado; repetição recusada |
 | 8 Backfill seletivo | Código e testes locais prontos em `feat/selective-backfill`. Simulação real completa; nenhuma escrita real nem publicação |
 | 9 Estabilidade | Em `feat/stability`, que inclui a Fase 8. Código e testes locais prontos. Sem publicação |
+| 10 Gerador de vínculos | Em `feat/bindings-command`, para avaliar o [ADR-0012](docs/adr/0012-dynamic-bindings.md), ainda proposto. Testes locais prontos; com a conta real, só lendo, gerou uma linha equivalente à em uso |
 
 ## Evidências da VPS
 Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. A volta para `future-only` ainda não foi confirmada pelo mantenedor, mas há um indício: uma leitura posterior feita no PC, sem gravar, encontrou os itens de anime já no SIMKL.

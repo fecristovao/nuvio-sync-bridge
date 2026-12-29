@@ -94,6 +94,7 @@ Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso
 | `simkl-login` | Autoriza uma conta SIMKL | Não |
 | `sync` | Simula um ciclo | Não |
 | `sync --anime` | Simula todos os animes do Kitsu, inclusive os antigos | Não |
+| `bindings --profile N` | Monta a linha `BRIDGE_BINDINGS`. Ainda não publicado | Não |
 | `sync --backfill [filtros]` | Simula o envio de parte do [histórico antigo](docs/operations.md#enviar-parte-do-histórico-antigo). Ainda não publicado | Não |
 | `sync --backfill FILTROS --apply --expect N` | Envia exatamente o que a simulação mostrou | **Sim** |
 | `sync --apply [--only CHAVE]` | Executa um ciclo, ou envia um único item | **Sim** |
