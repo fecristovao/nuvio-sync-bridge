@@ -1,7 +1,7 @@
 # Contratos de API
 
 Estados (ADR-0002): `UNVERIFIED`, `SOURCE_VERIFIED` (documentação oficial ou código do upstream), `LIVE_VERIFIED` (observado no serviço real).
-Investigação de 2026-12-29. **Nenhuma chamada autenticada foi feita**; só os itens marcados `LIVE_VERIFIED` foram observados em produção.
+Investigação de 2026-12-29. Só os itens marcados `LIVE_VERIFIED`, na tabela ou em [Validação ao vivo](#validação-ao-vivo), foram observados em produção.
 
 ## Fontes
 
@@ -19,11 +19,11 @@ O SHA de N3 foi confirmado como **commit** (2026-07-05) pela API do GitHub. O Ap
 | Contrato | Estado | Evidência |
 |---|---|---|
 | `GET https://api.nuvio.tv/.well-known/nuvio` devolve `backend_url`, `publishable_key` e `capabilities.email_password_auth=true` | LIVE_VERIFIED | HTTP 200 em 2026-12-29; N1 `docs/client-configuration.md` |
-| `POST /auth/v1/token?grant_type=password` com `{email,password}` | SOURCE_VERIFIED | N3; Supabase Auth em N1 |
+| `POST /auth/v1/token?grant_type=password` com `{email,password}` | LIVE_VERIFIED | N3; Supabase Auth em N1 |
 | `POST /auth/v1/token?grant_type=refresh_token` com `{refresh_token}` | SOURCE_VERIFIED | N3 |
-| `POST /rest/v1/rpc/sync_pull_profiles` com `{}` | SOURCE_VERIFIED | N1 `baseline.sql:2273` |
-| `POST /rest/v1/rpc/sync_pull_watched_items` | SOURCE_VERIFIED | N1 `baseline.sql:2493`, N2, N3 |
-| `POST /rest/v1/rpc/sync_get_watched_items_delta_cursor` com `{p_profile_id}`, devolve um inteiro | SOURCE_VERIFIED | N1 `baseline.sql:1996`, N2 |
+| `POST /rest/v1/rpc/sync_pull_profiles` com `{}` | LIVE_VERIFIED | N1 `baseline.sql:2273` |
+| `POST /rest/v1/rpc/sync_pull_watched_items` | LIVE_VERIFIED | N1 `baseline.sql:2493`, N2, N3 |
+| `POST /rest/v1/rpc/sync_get_watched_items_delta_cursor` com `{p_profile_id}`, devolve um inteiro | LIVE_VERIFIED | N1 `baseline.sql:1996`, N2 |
 
 Headers: `apikey` (chave publicável), `Authorization: Bearer`, `Content-Type: application/json`.
 A chave publicável é configuração pública de cliente (N1). O worker a obtém pela descoberta; ela não é versionada aqui.
@@ -45,11 +45,10 @@ A chave publicável é configuração pública de cliente (N1). O worker a obté
 
 ### Lacunas
 - Política formal para clientes externos, rate limits e duração de sessão do serviço hospedado: UNVERIFIED. Self-host: JWT de 7200 s e refresh token rotativo.
-- Schema real em produção: UNVERIFIED até a Fase 6.
 
 ## SIMKL
 
-Base `https://api.simkl.com`. Tudo abaixo é SOURCE_VERIFIED por S1; **nada** é LIVE_VERIFIED.
+Base `https://api.simkl.com`. Tudo abaixo é SOURCE_VERIFIED por S1; o que já foi observado está em [Validação ao vivo](#validação-ao-vivo).
 
 | Contrato | Página em S1 |
 |---|---|
@@ -90,7 +89,7 @@ Base `https://api.simkl.com`. Tudo abaixo é SOURCE_VERIFIED por S1; **nada** é
 
 ### Lacunas
 - `Location` de `/redirect` quando nada é encontrado: UNVERIFIED. Só aceitamos o formato documentado; o resto é "não resolvido".
-- Formato do item em `/sync/watched`: a prosa e os exemplos usam `{"ids":{…}}`, o schema OpenAPI sugere IDs na raiz. Usamos o dos exemplos; confirmar ao vivo.
+- Formato do item em `/sync/watched`: a prosa e os exemplos usam `{"ids":{…}}`, o schema OpenAPI sugere IDs na raiz. Usamos o dos exemplos, confirmado ao vivo.
 - **Numeração de origem**: se o addon de metadados usar a ordem do TVDB e ela diferir da do TMDB/SIMKL, o par temporada/episódio pode existir nos dois com conteúdos distintos. A linha do Nuvio não permite detectar isso. Verificar com episódios conhecidos na validação real.
 - Atraso entre gravar e reler: UNVERIFIED. Item não confirmado fica pendente e é reconciliado no ciclo seguinte.
 
@@ -98,4 +97,12 @@ Base `https://api.simkl.com`. Tudo abaixo é SOURCE_VERIFIED por S1; **nada** é
 SOURCE_VERIFIED em N2 (`data/simkl/`, `core/tracking/`) e no NuvioMobile `84ce1e410cddc56ae836be3a0eb818a1f1168a3b`: os clientes oficiais já autenticam no SIMKL, fazem scrobble e gravam histórico. Presença e funcionamento na versão instalada em cada aparelho: UNVERIFIED. Ver [ADR-0008](adr/0008-native-simkl.md).
 
 ## Validação ao vivo
-Pendente. Registrar aqui data, comando e resultado sanitizado, sem credenciais nem histórico pessoal.
+2026-12-29, executada pelo mantenedor com a própria conta, somente leitura: `profiles`, `simkl-login`, `doctor`, `inspect-history` e `sync` sem `--apply`.
+
+**LIVE_VERIFIED**
+- Nuvio: login por senha, lista de perfis, cursor e histórico completo com mais de uma página de 900 linhas, sem repetição nem lacuna detectada.
+- Nuvio: `watched_at` em milissegundos; séries identificadas por IMDb com temporada e episódio. Existem linhas de série **sem** temporada e episódio: ficam retidas, pois enviá-las marcaria a série inteira.
+- SIMKL: device flow, `/users/settings`, `/redirect` por IMDb para série, `/tv/{id}`, `/tv/episodes/{id}` e `/sync/watched` com `{"ids":{…}}`, inclusive o estado por episódio.
+- Nos episódios avaliados até aqui, uma parte do histórico, nenhum foi retido por numeração.
+
+**Ainda não observado**: renovação de sessão nos dois serviços, `/sync/history`, `Location` de título não encontrado, estabilidade do UUID após editar um perfil.

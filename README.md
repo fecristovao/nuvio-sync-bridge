@@ -2,7 +2,7 @@
 
 Worker em Go que copia filmes e episódios **concluídos** do Nuvio Sync para o SIMKL, sem depender do aparelho ou do player.
 
-> **Experimental.** Testado apenas contra servidores simulados. Nenhuma conta real foi usada até agora: veja [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+> **Experimental.** A leitura foi validada com contas reais; a escrita, só contra servidores simulados: veja [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 >
 > Os aplicativos oficiais do Nuvio têm integração própria com o SIMKL, configurada em cada aparelho. Este worker existe para conectar uma vez só: [ADR-0008](docs/adr/0008-native-simkl.md).
 

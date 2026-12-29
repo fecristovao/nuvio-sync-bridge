@@ -2,14 +2,14 @@
 
 Atualizado em 2026-12-29. Branch `feat/live-validation`, a partir da `main` em `e9536e8`; o último commit relevante é o topo do branch (`git log`).
 
-**Fase atual: 6, em andamento.** O hardening terminou. A validação real **não começou**: depende de credenciais do mantenedor. Nenhuma conta real foi usada.
+**Fase atual: 6, em andamento.** O hardening terminou. A leitura real funcionou nas duas APIs em 2026-12-29. **Nenhuma escrita real foi feita.**
 
 | Fase | Situação |
 |---|---|
 | 0 a 5 | Concluídas com simulações e contêiner local |
 | 6.1 Hardening | Concluído |
-| 6.2 Leitura real | **Bloqueada**: credenciais ([roteiro](docs/live-validation.md), etapas A e B) |
-| 6.3 Primeira escrita real | **Bloqueada**: exige autorização após a 6.2 |
+| 6.2 Leitura real | Aprovada pelos comandos; falta o mantenedor conferir o perfil e alguns itens ([evidências](docs/api-contracts.md#validação-ao-vivo)) |
+| 6.3 Primeira escrita real | **Bloqueada**: exige autorização; [roteiro](docs/live-validation.md), etapa C |
 | 6.4 Deploy | **Bloqueado**: exige 6.3 e autorização |
 
 ## Hardening
@@ -44,10 +44,10 @@ Todos contra servidores simulados (`internal/fakes`). **Não comprovam integraç
 Falhas encontradas no caminho: o CI da `main` em `e9536e8` está **vermelho** por um teste que exigia tamanho exato do banco, corrigido neste branch; e uma corrida de dados em um teste novo, também corrigida.
 
 ## Contratos
-Ao vivo, apenas o documento público de descoberta do Nuvio. O restante é `SOURCE_VERIFIED`: ver [docs/api-contracts.md](docs/api-contracts.md).
+Leitura confirmada ao vivo nas duas APIs; escrita ainda `SOURCE_VERIFIED`. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Conta Nuvio com senha e app SIMKL AUTH V2.
+1. Confirmar que o perfil associado é o correto.
 2. Autorização para a primeira escrita real.
 3. Merge deste branch na `main` e, depois da validação, deploy.
 
@@ -59,4 +59,4 @@ Ao vivo, apenas o documento público de descoberta do Nuvio. O restante é `SOUR
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Etapas A e B de [docs/live-validation.md](docs/live-validation.md), com o mantenedor.
+Etapa C de [docs/live-validation.md](docs/live-validation.md): baseline local, episódio novo na TV e, com autorização, uma única escrita.
