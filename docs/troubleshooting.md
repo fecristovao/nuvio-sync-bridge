@@ -1,0 +1,31 @@
+# Problemas comuns
+
+Comece por `bridge doctor`. Os erros trazem serviço, operação, tipo e código, nunca credenciais.
+
+| Sintoma | Causa e ação |
+|---|---|
+| `baseline ausente` | Nunca foi criada, ou o volume foi perdido. Restaure o backup, ou crie outra: o que foi assistido no intervalo não será enviado. |
+| `nuvio auth/password: invalid` | E-mail ou senha incorretos. |
+| `o perfil N foi recriado` | O UUID mudou. Rode `profiles` e revise a associação. |
+| `simkl … auth` ou `invalid_grant` | Autorização revogada ou sem uso por 180 dias. Rode `simkl-login`. |
+| `simkl … quota` | Cota diária esgotada, `client_id` incorreto ou bloqueio temporário (412). O worker espera sozinho. |
+| `… contract` | A resposta mudou de formato. Nada é gravado. Compare com [api-contracts.md](api-contracts.md). |
+| `histórico mudou durante a leitura` | Atividade no Nuvio durante a paginação. O próximo ciclo tenta de novo. |
+| `outra execução está em andamento` | O worker e um comando manual coincidiram. Aguarde até 2 minutos. |
+| `escrita sem confirmação` | Queda durante a gravação. O próximo ciclo consulta o SIMKL antes de repetir. |
+
+## Itens retidos
+
+| Motivo | Significado |
+|---|---|
+| `anime_unmapped`, `special_unmapped` | Sem mapeamento confiável (ADR-0006). |
+| `unknown_date` | O Nuvio não informou uma data plausível; não inventamos uma. |
+| `title_unresolved`, `episode_unknown` | Ausente no catálogo do SIMKL. Nova tentativa em 24 h. |
+| `numbering_divergent`, `id_mismatch` | SIMKL e TMDB numeram ou agrupam a série de forma diferente. |
+| `write_unconfirmed` | O SIMKL aceitou, mas a releitura não mostrou. Repetido com espera crescente. |
+| `write_rejected` | O SIMKL recusou o item. Nova tentativa em 24 h. |
+| `invalid_id`, `unsupported_id`, `invalid_type`, `missing_episode`, `type_mismatch` | Dados do Nuvio insuficientes para identificar o item. |
+
+## O item assistido na TV não aparece
+1. `inspect-history --profile N` mostra o item? Se não, ele não chegou ao Nuvio Sync: confira login e perfil na TV.
+2. Se mostra, a coluna de situação ou `sync` indica o motivo da retenção.
