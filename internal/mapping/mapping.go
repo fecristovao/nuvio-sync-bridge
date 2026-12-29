@@ -27,13 +27,13 @@ func ParseID(contentID string) (provider, id string, reason domain.Reason) {
 	}
 	provider = strings.ToLower(provider)
 	switch provider {
-	case "tmdb", "tvdb", "simkl":
+	case "tmdb", "tvdb", "simkl", "kitsu":
 		n, err := strconv.ParseInt(id, 10, 64)
 		if err != nil || n <= 0 || strconv.FormatInt(n, 10) != id {
 			return "", "", domain.ReasonInvalidID
 		}
 		return provider, id, ""
-	case "mal", "kitsu", "anilist", "anidb":
+	case "mal", "anilist", "anidb":
 		return "", "", domain.ReasonAnime
 	case "trakt", "mdblist":
 		return "", "", domain.ReasonUnsupportedID
@@ -49,14 +49,21 @@ func Normalize(w domain.WatchedItem, now time.Time) (domain.Target, domain.Reaso
 		return t, reason
 	}
 	t.Title = domain.TitleRef{Provider: provider, ID: id}
+	kitsu := provider == "kitsu"
 
-	switch strings.ToLower(strings.TrimSpace(w.ContentType)) {
+	switch typ := strings.ToLower(strings.TrimSpace(w.ContentType)); typ {
 	case "movie", "film":
+		if kitsu {
+			return t, domain.ReasonAnimeFormat
+		}
 		if w.Season != nil || w.Episode != nil {
 			return t, domain.ReasonInvalidType
 		}
 		t.Title.Kind = domain.Movie
-	case "series", "show", "tv":
+	case "series", "show", "tv", "anime":
+		if typ == "anime" && !kitsu {
+			return t, domain.ReasonAnime
+		}
 		if w.Season == nil || w.Episode == nil {
 			return t, domain.ReasonMissingEpisode
 		}
@@ -67,9 +74,13 @@ func Normalize(w domain.WatchedItem, now time.Time) (domain.Target, domain.Reaso
 			return t, domain.ReasonSpecial
 		}
 		t.Title.Kind = domain.Episode
+		if kitsu {
+			if *w.Season != 1 {
+				return t, domain.ReasonAnimeSeason
+			}
+			t.Title.Kind = domain.Anime
+		}
 		t.Season, t.Episode = *w.Season, *w.Episode
-	case "anime":
-		return t, domain.ReasonAnime
 	default:
 		return t, domain.ReasonInvalidType
 	}

@@ -339,7 +339,7 @@ func TestUncertainItemsAreHeld(t *testing.T) {
 	w.n.Add(
 		fakes.Ep("tt0000020", 1, 1, at), fakes.Ep("tt0000021", 1, 3, at), fakes.Ep("tmdb:74321", 1, 1, at),
 		fakes.Movie("tt0000023", at), fakes.Movie("tt9999999", at), fakes.Ep("tt0000010", 1, 9, at),
-		fakes.Ep("tt0000010", 0, 1, at), fakes.Ep("kitsu:1", 1, 1, at), fakes.Movie("tt0000001", time.UnixMilli(0)),
+		fakes.Ep("tt0000010", 0, 1, at), fakes.Ep("mal:1", 1, 1, at), fakes.Movie("tt0000001", time.UnixMilli(0)),
 		fakes.Ep("tmdb:1000", 1, 2, at), // the only certain one
 	)
 	e := w.engine(config.Backfill)

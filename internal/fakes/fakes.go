@@ -191,6 +191,9 @@ type Show struct {
 	Catalog  string // movies, tv, anime
 	TMDB     string
 	IMDB     string
+	Kitsu    string
+	Format   string             // anime_type
+	Specials []int              // anime specials, by their own number
 	Episodes map[[2]int]*[2]int // SIMKL number to TMDB number
 }
 
@@ -236,6 +239,15 @@ func Series(id int64, tmdb string, episodes int) Show {
 	s := Show{SimklID: id, Catalog: "tv", TMDB: tmdb, Episodes: map[[2]int]*[2]int{}}
 	for e := 1; e <= episodes; e++ {
 		s.Episodes[[2]int{1, e}] = &[2]int{1, e}
+	}
+	return s
+}
+
+// Anime builds an anime title with flat numbering.
+func Anime(id int64, kitsu string, episodes int) Show {
+	s := Show{SimklID: id, Catalog: "anime", Kitsu: kitsu, Format: "tv", Episodes: map[[2]int]*[2]int{}}
+	for e := 1; e <= episodes; e++ {
+		s.Episodes[[2]int{1, e}] = nil
 	}
 	return s
 }
@@ -289,7 +301,7 @@ func (s *Simkl) serve(w http.ResponseWriter, r *http.Request) {
 	if s.Hook != nil && s.Hook(w, r, func() { s.record(raw) }) {
 		return
 	}
-	public := r.URL.Path == "/redirect" || strings.HasPrefix(r.URL.Path, "/tv/")
+	public := r.URL.Path == "/redirect" || strings.HasPrefix(r.URL.Path, "/tv/") || strings.HasPrefix(r.URL.Path, "/anime/")
 	if public && r.Header.Get("Authorization") != "" {
 		s.violate("%s com Authorization", r.URL.Path)
 	}
@@ -313,7 +325,7 @@ func (s *Simkl) serve(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]any{"account": map[string]any{"id": s.Account, "type": "free"}})
 	case r.URL.Path == "/redirect":
 		loc := "https://simkl.com/search/"
-		for _, p := range []string{"imdb", "tmdb", "tvdb", "simkl"} {
+		for _, p := range []string{"imdb", "tmdb", "tvdb", "simkl", "kitsu"} {
 			if show, ok := s.Catalog[p+":"+q.Get(p)]; ok {
 				loc = fmt.Sprintf("https://simkl.com/%s/%d/slug", show.Catalog, show.SimklID)
 			}
@@ -332,6 +344,19 @@ func (s *Simkl) serve(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, out)
 	case strings.HasPrefix(r.URL.Path, "/tv/"):
 		reply(w, 200, map[string]any{"ids": map[string]any{"simkl": 1, "tmdb": s.byID(r.URL.Path[len("/tv/"):]).TMDB, "imdb": s.byID(r.URL.Path[len("/tv/"):]).IMDB}})
+	case strings.HasPrefix(r.URL.Path, "/anime/episodes/"):
+		sh := s.byID(r.URL.Path[len("/anime/episodes/"):])
+		out := []map[string]any{}
+		for ref := range sh.Episodes {
+			out = append(out, map[string]any{"episode": ref[1], "type": "episode"}) // no season
+		}
+		for _, n := range sh.Specials {
+			out = append(out, map[string]any{"season": 0, "episode": n, "type": "special"})
+		}
+		reply(w, 200, out)
+	case strings.HasPrefix(r.URL.Path, "/anime/"):
+		sh := s.byID(r.URL.Path[len("/anime/"):])
+		reply(w, 200, map[string]any{"type": "anime", "anime_type": sh.Format, "ids": map[string]any{"simkl": sh.SimklID, "kitsu": sh.Kitsu}})
 	case r.URL.Path == "/sync/watched":
 		reply(w, 200, s.lookup(list))
 	case r.URL.Path == "/sync/history":
@@ -421,6 +446,17 @@ func (s *Simkl) record(body map[string]any) {
 			for _, ep := range list(se["episodes"]) {
 				add(fmt.Sprintf("%s:%v:%v", id(sh), se["number"], ep["number"]), ep["watched_at"])
 			}
+		}
+	}
+	for _, a := range list(body["anime"]) {
+		if a["seasons"] != nil || a["use_tvdb_anime_seasons"] != nil {
+			s.violate("anime com temporada")
+		}
+		if len(list(a["episodes"])) == 0 {
+			s.violate("anime %s sem episódios marcaria tudo", id(a))
+		}
+		for _, ep := range list(a["episodes"]) {
+			add(fmt.Sprintf("%s:1:%v", id(a), ep["number"]), ep["watched_at"])
 		}
 	}
 	s.Writes = append(s.Writes, keys)

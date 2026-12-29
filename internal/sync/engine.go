@@ -30,6 +30,7 @@ var (
 	ErrBaselineExists  = errors.New("sync: já existe baseline; use --replace-baseline para descartar as pendências")
 	ErrBusy            = errors.New("sync: outra execução está em andamento para esta associação")
 	ErrPreviewOnly     = errors.New("sync: SYNC_MODE=preview não permite escrita")
+	ErrAnimeReadOnly   = errors.New("sync: a análise de anime não grava")
 	ErrItemNotFound    = errors.New("sync: item não encontrado ou já sincronizado")
 	errLeaseLost       = errors.New("sync: lease perdido; escrita cancelada")
 	// errHistoryMoved: something was marked or unmarked since the snapshot.
@@ -63,6 +64,8 @@ type Destination interface {
 	VerifyAccount(ctx context.Context) error
 	Resolve(ctx context.Context, ref domain.TitleRef) (domain.Title, error)
 	ShowID(ctx context.Context, simklID int64, provider string) (string, error)
+	AnimeDetail(ctx context.Context, simklID int64) (kitsu, format string, err error)
+	AnimeEpisodes(ctx context.Context, simklID int64) (map[int]bool, error)
 	Episodes(ctx context.Context, simklID int64) (map[simkl.EpisodeRef]*simkl.EpisodeRef, error)
 	Watched(ctx context.Context, titles []simkl.Lookup) ([]simkl.WatchState, error)
 	AddHistory(ctx context.Context, ws []simkl.Watch) error
@@ -101,6 +104,7 @@ type Engine struct {
 type Options struct {
 	Apply bool   // false plans without writing or advancing state
 	Only  string // restrict to one item key
+	Anime bool   // dry run over every Kitsu item, baseline and synced included
 	Loop  bool   // unattended: skip a preview when nothing changed at Nuvio
 }
 
@@ -120,13 +124,14 @@ type Report struct {
 	Written        int
 	Deferred       int // left for a later cycle by a per-cycle limit
 	Held           map[domain.Reason]int
+	HeldKeys       map[string]domain.Reason
 }
 
 // Cycle runs one pass and records how it went.
 func (e *Engine) Cycle(ctx context.Context, opt Options) (*Report, error) {
 	var act store.Activity
 	rep, err := e.cycle(ctx, opt, &act)
-	for _, notARun := range []error{ErrPreviewOnly, ErrBusy, ErrItemNotFound, context.Canceled} {
+	for _, notARun := range []error{ErrPreviewOnly, ErrAnimeReadOnly, ErrBusy, ErrItemNotFound, context.Canceled} {
 		if errors.Is(err, notARun) {
 			return rep, err
 		}
@@ -146,6 +151,9 @@ func (e *Engine) Cycle(ctx context.Context, opt Options) (*Report, error) {
 }
 
 func (e *Engine) cycle(ctx context.Context, opt Options, act *store.Activity) (*Report, error) {
+	if opt.Apply && opt.Anime {
+		return nil, ErrAnimeReadOnly
+	}
 	if opt.Apply && e.Mode == config.Preview {
 		return nil, ErrPreviewOnly
 	}
@@ -177,7 +185,7 @@ func (e *Engine) cycle(ctx context.Context, opt Options, act *store.Activity) (*
 		return nil, err
 	}
 	act.NuvioOK = e.Now()
-	rep := &Report{Candidates: len(items), Held: map[domain.Reason]int{}}
+	rep := &Report{Candidates: len(items), Held: map[domain.Reason]int{}, HeldKeys: map[string]domain.Reason{}}
 	if len(items) == 0 {
 		if opt.Only != "" {
 			return nil, ErrItemNotFound
@@ -296,7 +304,7 @@ func (e *Engine) candidates(ctx context.Context, opt Options) ([]store.Item, nuv
 	if err != nil {
 		return nil, at, err
 	}
-	if e.Mode == config.FutureOnly && !b.HasBaseline {
+	if e.Mode == config.FutureOnly && !b.HasBaseline && !opt.Anime {
 		return nil, at, ErrBaselineMissing
 	}
 
@@ -344,6 +352,12 @@ func (e *Engine) candidates(ctx context.Context, opt Options) ([]store.Item, nuv
 
 	var out []store.Item
 	for key, it := range known {
+		if opt.Anime {
+			if isKitsu(it) {
+				out = append(out, it)
+			}
+			continue
+		}
 		if opt.Only != "" {
 			// An explicitly named item ignores baseline and schedule.
 			if key == opt.Only && it.State != store.Synced && it.State != store.Withdrawn {
@@ -352,7 +366,8 @@ func (e *Engine) candidates(ctx context.Context, opt Options) ([]store.Item, nuv
 			continue
 		}
 		wanted := it.State == store.Pending || (it.State == store.Baseline && e.Mode == config.Backfill)
-		if wanted && (!opt.Apply || !it.RetryAt.After(e.Now())) {
+		due := !it.RetryAt.After(e.Now()) || heldByOldVersion(it)
+		if wanted && (!opt.Apply || due) {
 			out = append(out, it)
 		}
 	}
@@ -363,6 +378,17 @@ func (e *Engine) candidates(ctx context.Context, opt Options) ([]store.Item, nuv
 		return out[i].Key() < out[j].Key()
 	})
 	return out, at, nil
+}
+
+func isKitsu(it store.Item) bool {
+	provider, _, _ := mapping.ParseID(it.ContentID)
+	return provider == "kitsu"
+}
+
+// heldByOldVersion finds items that v0.1.0-rc.1 held because it had no support
+// for Kitsu. This version never gives them that reason, so each is freed once.
+func heldByOldVersion(it store.Item) bool {
+	return it.Reason == domain.ReasonAnime && isKitsu(it)
 }
 
 // pass is the working state of one cycle.
@@ -387,6 +413,7 @@ type entry struct {
 
 func (p *pass) hold(it store.Item, r domain.Reason, after time.Duration) {
 	p.rep.Held[r]++
+	p.rep.HeldKeys[it.Key()] = r
 	p.holds = append(p.holds, store.Hold{Key: it.Key(), Reason: r, RetryAt: p.Now().Add(after)})
 }
 
@@ -414,7 +441,7 @@ func (p *pass) process(ctx context.Context, items []store.Item) error {
 	if len(entries) == 0 {
 		return nil
 	}
-	if len(entries) > p.MaxWrites {
+	if len(entries) > p.MaxWrites && !p.opt.Anime {
 		p.rep.Deferred += len(entries) - p.MaxWrites
 		entries = entries[:p.MaxWrites]
 	}
@@ -521,14 +548,13 @@ func (p *pass) resolve(ctx context.Context, entries []*entry) ([]*entry, error) 
 			p.rep.Deferred++
 			continue
 		}
-		want := "movies"
-		if ref.Kind == domain.Episode {
-			want = "tv"
-		}
+		want := map[domain.Kind]string{domain.Movie: "movies", domain.Episode: "tv", domain.Anime: "anime"}[ref.Kind]
 		switch title.Catalog {
 		case want:
 			en.title = title
 			out = append(out, en)
+		case animeFormat:
+			p.hold(en.item, domain.ReasonAnimeFormat, staticRetry)
 		case "":
 			p.hold(en.item, domain.ReasonTitleUnresolved, catalogRetry)
 		case "anime":
@@ -548,6 +574,8 @@ const (
 	// idMismatch is a cached verdict: SIMKL answered with a show whose own ID is
 	// another one, as happens when TMDB splits a revival into a separate show.
 	idMismatch = "id_mismatch"
+	// animeFormat is a cached verdict: an anime that is not a series.
+	animeFormat = "anime_format"
 	// brokenTitle marks a title whose lookup failed in this cycle.
 	brokenTitle = "broken"
 )
@@ -568,6 +596,18 @@ func (p *pass) lookup(ctx context.Context, ref domain.TitleRef) (domain.Title, e
 			title.Catalog = idMismatch
 		}
 	}
+	if title.Catalog == "anime" && ref.Kind == domain.Anime {
+		own, format, err := p.Dest.AnimeDetail(ctx, title.SimklID)
+		if err != nil {
+			return title, err
+		}
+		switch {
+		case own != ref.ID:
+			title.Catalog = idMismatch
+		case format != "tv" && format != "ona" && format != "ova":
+			title.Catalog = animeFormat
+		}
+	}
 	ttl := titleTTL
 	if title.Catalog == "" {
 		ttl = catalogRetry
@@ -577,14 +617,25 @@ func (p *pass) lookup(ctx context.Context, ref domain.TitleRef) (domain.Title, e
 }
 
 // checkEpisodes keeps episodes that exist at SIMKL and have the same number at
-// TMDB. Nuvio does not say whose numbering it stored, so agreement between the
+// TMDB. An anime found by its own ID needs only to list the episode. Nuvio does not say whose numbering it stored, so agreement between the
 // two catalogs is the only evidence available.
 func (p *pass) checkEpisodes(ctx context.Context, entries []*entry) ([]*entry, error) {
 	catalogs := map[int64]map[simkl.EpisodeRef]*simkl.EpisodeRef{}
+	animes := map[int64]map[int]bool{}
 	var out []*entry
 	for _, en := range entries {
 		if en.target.Title.Kind == domain.Movie {
 			out = append(out, en)
+			continue
+		}
+		if en.target.Title.Kind == domain.Anime {
+			ok, err := p.checkAnime(ctx, en, animes)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				out = append(out, en)
+			}
 			continue
 		}
 		cat, ok := catalogs[en.title.SimklID]
@@ -622,6 +673,38 @@ func (p *pass) checkEpisodes(ctx context.Context, entries []*entry) ([]*entry, e
 	return out, nil
 }
 
+func (p *pass) checkAnime(ctx context.Context, en *entry, catalogs map[int64]map[int]bool) (bool, error) {
+	cat, ok := catalogs[en.title.SimklID]
+	if !ok {
+		if p.opt.Apply {
+			if err := p.keepLease(ctx); err != nil {
+				return false, err
+			}
+		}
+		var err error
+		cat, err = p.Dest.AnimeEpisodes(ctx, en.title.SimklID)
+		if err != nil && !p.titleFault(err) {
+			return false, err
+		}
+		if err != nil {
+			cat = nil
+		}
+		catalogs[en.title.SimklID] = cat
+	}
+	regular, exists := cat[en.target.Episode]
+	switch {
+	case cat == nil:
+		p.hold(en.item, domain.ReasonCatalogError, catalogRetry)
+	case !exists:
+		p.hold(en.item, domain.ReasonEpisodeUnknown, catalogRetry)
+	case !regular:
+		p.hold(en.item, domain.ReasonSpecial, staticRetry)
+	default:
+		return true, nil
+	}
+	return false, nil
+}
+
 // reconcile asks SIMKL what is already watched, records it, and returns the rest.
 func (p *pass) reconcile(ctx context.Context, entries []*entry, afterWrite bool) ([]*entry, error) {
 	var lookups []simkl.Lookup
@@ -652,7 +735,7 @@ func (p *pass) reconcile(ctx context.Context, entries []*entry, afterWrite bool)
 	for _, en := range entries {
 		st := states[index[simkl.Lookup{SimklID: en.title.SimklID, Kind: en.target.Title.Kind}]]
 		watched := st.Movie
-		if en.target.Title.Kind == domain.Episode {
+		if en.target.Title.Kind != domain.Movie {
 			watched = st.Episodes[simkl.EpisodeRef{Season: en.target.Season, Episode: en.target.Episode}]
 		}
 		switch {
@@ -660,6 +743,9 @@ func (p *pass) reconcile(ctx context.Context, entries []*entry, afterWrite bool)
 			p.hold(en.item, domain.ReasonTitleUnresolved, catalogRetry)
 		case watched:
 			present = append(present, en.item.Key())
+		case en.target.Title.Kind == domain.Anime && !afterWrite && (st.Unclear || !st.Lists(en.target.Episode)):
+			// Writing would leave no way to confirm the result.
+			p.hold(en.item, domain.ReasonNumberingUnverified, catalogRetry)
 		default:
 			missing = append(missing, en)
 		}

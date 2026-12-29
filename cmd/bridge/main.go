@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"syscall"
 	"text/tabwriter"
@@ -104,6 +106,7 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 		fs.StringVar(&o.binding, "binding", "", "nome da associação (obrigatório se houver mais de uma)")
 		fs.StringVar(&o.only, "only", "", "sincroniza somente a chave informada, como 'tt0111161|-|-'")
 		fs.BoolVar(&o.apply, "apply", false, "grava no SIMKL; sem esta opção apenas mostra o plano")
+		fs.BoolVar(&o.anime, "anime", false, "simula todos os episódios do Kitsu, inclusive os antigos; nunca grava")
 		fs.BoolVar(&o.baseline, "create-baseline", false, "marca o histórico atual como antigo; não grava no SIMKL")
 		fs.BoolVar(&o.replace, "replace-baseline", false, "com --create-baseline, substitui a baseline existente")
 		cmd = func(ctx context.Context, a *app) error { return a.sync(ctx, o) }
@@ -250,11 +253,14 @@ func (a *app) engine(b config.Binding, src sync.Source, st *store.Store) *sync.E
 }
 
 type syncOptions struct {
-	binding, only            string
-	apply, baseline, replace bool
+	binding, only                   string
+	anime, apply, baseline, replace bool
 }
 
 func (a *app) sync(ctx context.Context, o syncOptions) error {
+	if o.anime && (o.apply || o.baseline || o.only != "") {
+		return errors.New("--anime só simula; não combina com --apply, --only ou --create-baseline")
+	}
 	if o.baseline && (o.apply || o.only != "") || o.replace && !o.baseline {
 		return errors.New("--create-baseline não combina com --apply ou --only; --replace-baseline exige --create-baseline")
 	}
@@ -283,9 +289,14 @@ func (a *app) sync(ctx context.Context, o syncOptions) error {
 		fmt.Fprintf(a.out, "Baseline criada com %d itens. Nada foi gravado no SIMKL.\n", n)
 		return nil
 	}
-	rep, err := e.Cycle(ctx, sync.Options{Apply: o.apply, Only: o.only})
+	rep, err := e.Cycle(ctx, sync.Options{Apply: o.apply, Only: o.only, Anime: o.anime})
 	if rep != nil {
 		printReport(a.out, rep, o.apply)
+		if o.anime {
+			for _, key := range slices.Sorted(maps.Keys(rep.HeldKeys)) {
+				fmt.Fprintf(a.out, "  %q retido: %s\n", key, rep.HeldKeys[key])
+			}
+		}
 	}
 	return err
 }

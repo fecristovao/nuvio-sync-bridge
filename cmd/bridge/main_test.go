@@ -169,13 +169,27 @@ func TestStatusSeparatesIntegrations(t *testing.T) {
 
 func TestStatusListsPendingItems(t *testing.T) {
 	r := newRig(t)
-	r.n.Add(fakes.Ep("kitsu:1", 1, 1, time.Now()))
+	r.n.Add(fakes.Ep("mal:1", 1, 1, time.Now()))
 	r.env["SYNC_MODE"], r.env["SYNC_BACKFILL_AUTHORIZED"] = "backfill", "true"
 	if out, err := r.run("sync", "--apply"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	out, err := r.run("status", "--pending")
-	if err != nil || !strings.Contains(out, `"kitsu:1|1|1"`) || !strings.Contains(out, "anime_unmapped") || strings.Contains(out, "tt0000001") {
+	if err != nil || !strings.Contains(out, `"mal:1|1|1"`) || !strings.Contains(out, "anime_unmapped") || strings.Contains(out, "tt0000001") {
 		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestAnimeAnalysisIsReadOnly(t *testing.T) {
+	r := newRig(t)
+	r.s.Catalog["kitsu:1"] = fakes.Anime(501, "1", 1)
+	r.n.Add(fakes.Ep("kitsu:1", 1, 1, time.Now()), fakes.Ep("kitsu:1", 1, 2, time.Now()))
+	r.env["SYNC_MODE"] = "future-only"
+	out, err := r.run("sync", "--anime")
+	if err != nil || !strings.Contains(out, `"kitsu:1|1|1" -> simkl 501`) || !strings.Contains(out, `"kitsu:1|1|2" retido: episode_unknown`) || strings.Contains(out, "tt0000001") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if _, err := r.run("sync", "--anime", "--apply"); err == nil || r.s.Count("/sync/history") != 0 {
+		t.Fatal("a análise aceitou gravar")
 	}
 }

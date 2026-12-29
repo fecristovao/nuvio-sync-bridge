@@ -52,7 +52,21 @@ func TestHistoryBody(t *testing.T) {
 	if string(got) != want {
 		t.Fatalf("\n%s\n%s", got, want)
 	}
+	b, err = buildHistory([]Watch{
+		{SimklID: 3, Kind: domain.Anime, Season: 1, Episode: 13, WatchedAt: when},
+		{SimklID: 3, Kind: domain.Anime, Season: 1, Episode: 14, WatchedAt: when},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ = json.Marshal(b)
+	want = `{"anime":[{"ids":{"simkl":3},"episodes":[{"number":13,"watched_at":"2026-01-02T06:04:05Z"},{"number":14,"watched_at":"2026-01-02T06:04:05Z"}]}]}`
+	if string(got) != want {
+		t.Fatalf("\n%s\n%s", got, want)
+	}
 	for _, bad := range []Watch{
+		{SimklID: 1, Kind: domain.Anime, Season: 2, Episode: 1, WatchedAt: when},
+		{SimklID: 1, Kind: domain.Anime, Season: 1, WatchedAt: when},
 		{SimklID: 1, Kind: domain.Movie},
 		{Kind: domain.Movie, WatchedAt: when},
 		{SimklID: 1, Kind: domain.Episode, Season: 1, WatchedAt: when},
@@ -202,6 +216,33 @@ func TestWatchedRefusesUnexpectedShapes(t *testing.T) {
 		_, err := app.Account(7, st, "p").Watched(context.Background(), []Lookup{{SimklID: 5, Kind: domain.Episode}})
 		if !httpx.IsKind(err, httpx.Contract) {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// How /sync/watched numbers anime is not documented, so an unknown shape must
+// be reported as such: neither as "not watched" nor as an error for everyone.
+func TestWatchedAnimeShapes(t *testing.T) {
+	for name, tt := range map[string]struct {
+		body             string
+		watched, unclear bool
+	}{
+		"documentado":        {`[{"result":true,"simkl":5,"seasons":[{"number":0,"episodes":[{"number":3,"watched":true}]},{"number":1,"episodes":[{"number":2,"watched":true}]}]}]`, true, false},
+		"especial não conta": {`[{"result":true,"simkl":5,"seasons":[{"number":0,"episodes":[{"number":2,"watched":true}]},{"number":1,"episodes":[{"number":2,"watched":false}]}]}]`, false, false},
+		"fora da biblioteca": {`[{"result":false,"simkl":5}]`, false, false},
+		"outra temporada":    {`[{"result":true,"simkl":5,"seasons":[{"number":2,"episodes":[{"number":2,"watched":true}]}]}]`, false, true},
+		"sem temporada":      {`[{"result":true,"simkl":5,"seasons":[{"episodes":[{"number":2,"watched":true}]}]}]`, false, true},
+		"sem episódios":      {`[{"result":true,"simkl":5}]`, false, true},
+		"outro título":       {`[{"result":true,"simkl":6}]`, false, true},
+	} {
+		f, app, st := setup(t, far())
+		f.Hook = func(w http.ResponseWriter, _ *http.Request, _ func()) bool {
+			_, _ = w.Write([]byte(tt.body))
+			return true
+		}
+		got, err := app.Account(7, st, "p").Watched(context.Background(), []Lookup{{SimklID: 5, Kind: domain.Anime}})
+		if err != nil || got[0].Unclear != tt.unclear || got[0].Episodes[EpisodeRef{1, 2}] != tt.watched {
+			t.Errorf("%s: %+v %v", name, got, err)
 		}
 	}
 }
