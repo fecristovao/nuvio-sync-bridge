@@ -43,6 +43,7 @@ const usage = `uso: bridge <comando> [opções]
   simkl-login       autoriza uma conta SIMKL pelo device flow
   bindings          monta a linha BRIDGE_BINDINGS, sem alterar nada
   sync              executa um ciclo; sem --apply apenas mostra o plano
+  compare           mostra o que o SIMKL tem e o Nuvio não, sem gravar
   run               executa continuamente conforme SYNC_MODE
   status            mostra o estado salvo de cada associação, sem usar a rede
   healthcheck       verifica se o worker está vivo, não as integrações
@@ -101,6 +102,9 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 		cmd = func(ctx context.Context, a *app) error { return a.login(ctx) }
 	case "run":
 		cmd = func(ctx context.Context, a *app) error { return a.run(ctx) }
+	case "compare":
+		binding := fs.String("binding", "", "nome da associação (obrigatório se houver mais de uma)")
+		cmd = func(ctx context.Context, a *app) error { return a.compare(ctx, *binding) }
 	case "bindings":
 		var o bindingOptions
 		fs.IntVar(&o.profile, "profile", 0, "INDEX do perfil Nuvio a vincular")
