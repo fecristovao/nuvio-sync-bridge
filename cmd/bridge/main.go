@@ -40,6 +40,7 @@ const usage = `uso: bridge <comando> [opções]
   profiles          lista os perfis Nuvio e seus identificadores
   inspect-history   resume o histórico assistido de um perfil
   simkl-login       autoriza uma conta SIMKL pelo device flow
+  bindings          monta a linha BRIDGE_BINDINGS, sem alterar nada
   sync              executa um ciclo; sem --apply apenas mostra o plano
   run               executa continuamente conforme SYNC_MODE
   status            mostra o estado salvo de cada associação, sem usar a rede
@@ -99,6 +100,13 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 		cmd = func(ctx context.Context, a *app) error { return a.login(ctx) }
 	case "run":
 		cmd = func(ctx context.Context, a *app) error { return a.run(ctx) }
+	case "bindings":
+		var o bindingOptions
+		fs.IntVar(&o.profile, "profile", 0, "INDEX do perfil Nuvio a vincular")
+		fs.Int64Var(&o.account, "account", 0, "simkl_account_id; dispensável se houver uma só conta livre")
+		fs.StringVar(&o.name, "name", "", "nome do vínculo; por padrão, o atual ou perfil-N")
+		fs.StringVar(&o.remove, "remove", "", "retira o vínculo com este nome")
+		cmd = func(ctx context.Context, a *app) error { return a.bindings(ctx, o) }
 	case "inspect-history":
 		profile := fs.Int("profile", 0, "profile_index do Nuvio (obrigatório)")
 		limit := fs.Int("limit", 20, "quantidade de itens exibidos")
