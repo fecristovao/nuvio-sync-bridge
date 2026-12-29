@@ -14,9 +14,12 @@ services:
       SYNC_INTERVAL: ${SYNC_INTERVAL:-5m}
       SYNC_MAX_WRITES: ${SYNC_MAX_WRITES:-200}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      # Painel desligado por padrão: docs/panel.md
+      # Avisos desligados por padrão: docs/operations.md
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       ALERT_URL: ${ALERT_URL:-}
       ALERT_AFTER: ${ALERT_AFTER:-1h}
+      # Painel desligado por padrão: docs/panel.md
       PANEL_ADDR: ${PANEL_ADDR:-}
       PANEL_PASSWORD: ${PANEL_PASSWORD:-}
       GOMEMLIMIT: 96MiB

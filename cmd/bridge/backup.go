@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fecristovao/nuvio-sync-bridge/internal/alert"
-	"github.com/fecristovao/nuvio-sync-bridge/internal/httpx"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/store"
 )
 
@@ -53,20 +51,5 @@ func (a *app) backup(ctx context.Context) error {
 	if _, err := io.Copy(a.out, f); err != nil {
 		return fmt.Errorf("cópia incompleta; descarte o arquivo: %w", err)
 	}
-	return nil
-}
-
-func (a *app) alerts() *alert.Sender {
-	return alert.New(a.cfg.AlertURL, httpx.New("aviso", "nuvio-sync-bridge/"+version, 15*time.Second))
-}
-
-func (a *app) alertTest(ctx context.Context) error {
-	if a.cfg.AlertURL == "" {
-		return errors.New("ALERT_URL não está configurada")
-	}
-	if err := a.alerts().Send(ctx, "Teste do Nuvio Sync Bridge: os avisos estão funcionando."); err != nil {
-		return err
-	}
-	fmt.Fprintln(a.out, "Aviso enviado. Confira se ele chegou.")
 	return nil
 }

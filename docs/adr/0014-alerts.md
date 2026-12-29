@@ -1,4 +1,4 @@
-# ADR-0014: Avisos de falha por webhook
+# ADR-0014: Avisos de falha por mensagem
 - Estado: Aceito
 - Data: 2026-12-29
 - Responsáveis: agente, no ciclo de desenvolvimento autorizado pelo mantenedor
@@ -14,13 +14,14 @@ Sem serviço novo na VPS, sem porta aberta, desligado por padrão e sem vazar cr
 - **Só log e painel**: exige que alguém vá olhar.
 - **E-mail**: exige servidor e mais uma senha.
 - **Webhook**: um POST para um serviço que a pessoa já usa.
+- **Bot do Telegram**: também é só um POST. É o app que o mantenedor prefere.
 
 ## Decisão
-`ALERT_URL` recebe um aviso quando um vínculo falha por `ALERT_AFTER` (1 h por padrão) e outro quando volta. Webhook do Discord recebe JSON; qualquer outro endereço recebe texto puro, o formato do ntfy.
+Um aviso quando um vínculo falha por `ALERT_AFTER` (1 h por padrão) e outro quando volta. O destino principal é um bot do Telegram, que só envia e não aceita comandos. `ALERT_URL` é a alternativa: um webhook do Discord recebe JSON; qualquer outro endereço, texto puro, o formato do ntfy.
 
 ## Consequências e trade-offs
 - O nome do vínculo e a mensagem de erro vão para um terceiro. Títulos assistidos, não.
-- O endereço é uma credencial: não aparece em log nem em erro.
+- O token do bot e o endereço são credenciais: não aparecem em log nem em erro.
 - Se o próprio contêiner parar, não há aviso. Isso cabe ao Dokploy.
 - O estado do aviso fica na memória: reiniciar durante uma falha recomeça a contagem.
 

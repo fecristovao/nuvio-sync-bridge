@@ -45,7 +45,8 @@ const usage = `uso: bridge <comando> [opções]
   sync              executa um ciclo; sem --apply apenas mostra o plano
   compare           mostra o que o SIMKL tem e o Nuvio não, sem gravar
   backup            copia o banco para a saída, com o worker em execução
-  alert-test        envia um aviso de teste para ALERT_URL
+  alert-test        envia um aviso de teste
+  telegram-chat     mostra o TELEGRAM_CHAT_ID de quem escreveu para o bot
   run               executa continuamente conforme SYNC_MODE
   status            mostra o estado salvo de cada associação, sem usar a rede
   healthcheck       verifica se o worker está vivo, não as integrações
@@ -108,6 +109,8 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 		cmd = func(ctx context.Context, a *app) error { return a.backup(ctx) }
 	case "alert-test":
 		cmd = func(ctx context.Context, a *app) error { return a.alertTest(ctx) }
+	case "telegram-chat":
+		cmd = func(ctx context.Context, a *app) error { return a.telegramChat(ctx) }
 	case "compare":
 		binding := fs.String("binding", "", "nome da associação (obrigatório se houver mais de uma)")
 		cmd = func(ctx context.Context, a *app) error { return a.compare(ctx, *binding) }
@@ -477,8 +480,9 @@ func (a *app) run(ctx context.Context) error {
 		Interval: a.cfg.Interval, Log: a.log, Now: time.Now,
 		Beat: func(d time.Time) error { return health.Beat(a.cfg.DataDir, d) },
 	}
-	if a.cfg.AlertURL != "" {
-		r.Notify, r.AlertAfter = a.alerts().Send, a.cfg.AlertAfter
+	r.Notify, r.AlertAfter = a.notify(), a.cfg.AlertAfter
+	if a.cfg.TelegramToken != "" && a.cfg.TelegramChat == "" { // the bot is needed to find the chat
+		a.log.Warn("avisos desligados: falta TELEGRAM_CHAT_ID; use telegram-chat")
 	}
 	for _, b := range a.cfg.Bindings {
 		r.Engines = append(r.Engines, a.engine(b, src, st))

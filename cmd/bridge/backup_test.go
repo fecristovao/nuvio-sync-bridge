@@ -74,7 +74,7 @@ func TestBackupNeedsADatabase(t *testing.T) {
 	}
 }
 
-func TestAlertTest(t *testing.T) {
+func TestWebhookAlert(t *testing.T) {
 	r := newRig(t)
 	if _, err := r.run("alert-test"); err == nil {
 		t.Fatal("aceito sem ALERT_URL")

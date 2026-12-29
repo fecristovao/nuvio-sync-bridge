@@ -1,5 +1,5 @@
-// Package alert sends short messages to a webhook (ADR-0014). The URL is a
-// credential: it never reaches logs or errors.
+// Package alert sends short messages to Telegram or to a webhook (ADR-0014). The
+// address is a credential: it never reaches logs or errors.
 package alert
 
 import (

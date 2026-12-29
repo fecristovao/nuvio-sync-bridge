@@ -59,12 +59,17 @@ type Config struct {
 	LogLevel            slog.Level
 	PanelAddr           string // empty: no panel
 	PanelPassword       string
-	AlertURL            string // empty: no alerts. A credential
+	AlertURL            string // empty: no webhook alerts. A credential
+	TelegramURL         string
+	TelegramToken       string // empty: no Telegram alerts
+	TelegramChat        string
 	AlertAfter          time.Duration
 }
 
 var (
 	uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	botRE  = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
+	chatRE = regexp.MustCompile(`^-?[0-9]+$`)
 	nameRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 )
 
@@ -99,9 +104,12 @@ func Load(getenv func(string) string) (*Config, error) {
 		PanelAddr:           get("PANEL_ADDR", ""),
 		PanelPassword:       get("PANEL_PASSWORD", ""),
 		AlertURL:            get("ALERT_URL", ""),
+		TelegramURL:         strings.TrimRight(get("TELEGRAM_BASE_URL", "https://api.telegram.org"), "/"),
+		TelegramToken:       get("TELEGRAM_BOT_TOKEN", ""),
+		TelegramChat:        get("TELEGRAM_CHAT_ID", ""),
 	}
 
-	for name, raw := range map[string]string{"NUVIO_BASE_URL": c.NuvioBaseURL, "SIMKL_BASE_URL": c.SimklBaseURL} {
+	for name, raw := range map[string]string{"NUVIO_BASE_URL": c.NuvioBaseURL, "SIMKL_BASE_URL": c.SimklBaseURL, "TELEGRAM_BASE_URL": c.TelegramURL} {
 		if err := checkURL(raw); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", name, err))
 		}
@@ -132,6 +140,16 @@ func Load(getenv func(string) string) (*Config, error) {
 		if err := checkURL(c.AlertURL); err != nil {
 			errs = append(errs, fmt.Errorf("ALERT_URL: %w", err))
 		}
+	}
+	switch {
+	case c.TelegramToken != "" && c.AlertURL != "":
+		errs = append(errs, errors.New("use ALERT_URL ou TELEGRAM_BOT_TOKEN, não os dois"))
+	case c.TelegramToken != "" && !botRE.MatchString(c.TelegramToken):
+		errs = append(errs, errors.New("TELEGRAM_BOT_TOKEN inválido: copie o que o BotFather enviou"))
+	case c.TelegramChat != "" && c.TelegramToken == "":
+		errs = append(errs, errors.New("TELEGRAM_CHAT_ID exige TELEGRAM_BOT_TOKEN"))
+	case c.TelegramChat != "" && !chatRE.MatchString(c.TelegramChat):
+		errs = append(errs, errors.New("TELEGRAM_CHAT_ID deve ser o número mostrado por telegram-chat"))
 	}
 	if c.PanelAddr != "" {
 		if _, port, err := net.SplitHostPort(c.PanelAddr); err != nil || port == "" {

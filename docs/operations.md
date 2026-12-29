@@ -60,10 +60,18 @@ O UUID muda e o vínculo para. Atualize `BRIDGE_BINDINGS` e crie a baseline como
 ## Reautorizar o SIMKL
 `b simkl-login` com a mesma conta. Baseline e estado são preservados. A autorização expira após 180 dias sem uso.
 
-## Receber avisos
-Disponível depois da `v0.1.0-rc.3`. Preencha `ALERT_URL` com um webhook do Discord ou um tópico do ntfy, como `https://ntfy.sh/NOME-LONGO-E-ALEATÓRIO`, e faça o deploy. Quem conhece o endereço pode usá-lo: trate-o como senha.
+## Receber avisos no Telegram
+Disponível depois da `v0.1.0-rc.3`.
 
-`b alert-test` envia um teste. O aviso sai uma vez, quando um vínculo passa `ALERT_AFTER` sem sincronizar, e outra quando ele volta. Se o contêiner inteiro parar, não há aviso.
+1. No Telegram, abra o [@BotFather](https://t.me/BotFather), envie `/newbot` e siga as perguntas. Ele responde com o token do bot.
+2. Preencha `TELEGRAM_BOT_TOKEN` com esse token e faça o deploy. Trate-o como senha.
+3. Envie qualquer mensagem para o seu bot.
+4. Rode `b telegram-chat`, preencha `TELEGRAM_CHAT_ID` com o número mostrado e faça o deploy de novo.
+5. Rode `b alert-test`. A mensagem deve chegar no Telegram.
+
+O aviso sai uma vez, quando um vínculo passa `ALERT_AFTER` sem sincronizar, e outra quando ele volta. Se o contêiner inteiro parar, não há aviso. O bot só envia: não aceita comandos.
+
+Para usar Discord ou ntfy, preencha `ALERT_URL` no lugar das variáveis do Telegram. Quem conhece esse endereço pode usá-lo.
 
 ## Backup com o worker em execução
 Disponível depois da `v0.1.0-rc.3`. O arquivo contém tokens e histórico: guarde-o cifrado ou em local restrito.

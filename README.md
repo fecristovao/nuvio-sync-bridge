@@ -80,7 +80,9 @@ Para gravar de verdade, siga a [validação real](docs/live-validation.md). Para
 | `SYNC_INTERVAL` | `5m` | Intervalo entre verificações, de `1m` a `24h` |
 | `SYNC_MAX_WRITES` | `200` | Máximo de itens tratados por ciclo |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error` |
-| `ALERT_URL`, `ALERT_AFTER` | `1h` | [Aviso](docs/operations.md#receber-avisos) no Discord ou ntfy quando a sincronização falha. Ainda não publicado |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | [Aviso no Telegram](docs/operations.md#receber-avisos-no-telegram) quando a sincronização falha. Ainda não publicado |
+| `ALERT_URL` | | O mesmo aviso no Discord ou ntfy, em vez do Telegram. Ainda não publicado |
+| `ALERT_AFTER` | `1h` | Tempo sem sincronizar até avisar, de `5m` a `24h`. Ainda não publicado |
 | `PANEL_ADDR`, `PANEL_PASSWORD` | | [Painel](docs/panel.md) somente leitura, desligado se vazio |
 
 Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso com Docker secrets.
@@ -103,6 +105,7 @@ Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso
 | `sync --apply [--only CHAVE]` | Executa um ciclo, ou envia um único item | **Sim** |
 | `backup > arquivo.db` | Copia o banco com o worker em execução. A cópia contém credenciais. Ainda não publicado | Não |
 | `alert-test` | Envia um aviso de teste. Ainda não publicado | Não |
+| `telegram-chat` | Mostra o `TELEGRAM_CHAT_ID` da sua conversa com o bot. Ainda não publicado | Não |
 | `run` | Roda continuamente; é o padrão da imagem | Conforme `SYNC_MODE` |
 
 ## Segurança
