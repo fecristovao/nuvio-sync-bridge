@@ -129,6 +129,7 @@ type Report struct {
 	Deferred       int // left for a later cycle by a per-cycle limit
 	Held           map[domain.Reason]int
 	HeldKeys       map[string]domain.Reason
+	Unresolved     int // titles left for a later run by the limit of lookups
 }
 
 // Cycle runs one pass and records how it went.
@@ -477,6 +478,7 @@ func (p *pass) process(ctx context.Context, items []store.Item) error {
 	if err != nil {
 		return err
 	}
+	p.rep.Unresolved = p.lookupsLeft
 	missing = p.dropTwins(missing)
 	if p.opt.Backfill != nil && len(missing) > p.MaxWrites {
 		p.rep.Deferred += len(missing) - p.MaxWrites

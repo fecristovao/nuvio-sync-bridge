@@ -411,10 +411,13 @@ func printBackfill(out io.Writer, r *sync.Report, applied bool) {
 		// The worker never sends old items by itself.
 		fmt.Fprintln(out, "Parte do plano não foi enviada: passou do limite por execução ou o histórico mudou. Simule de novo e repita.")
 	case applied:
-	case r.Deferred > 0:
-		fmt.Fprintln(out, "Há itens não avaliados ou acima do limite por execução. Repita a simulação antes de gravar.")
+	case r.Unresolved > 0:
+		fmt.Fprintf(out, "Ainda há %d títulos por identificar. Repita a simulação antes de gravar.\n", r.Unresolved)
 	case len(r.Planned) > 0:
 		fmt.Fprintf(out, "Para gravar exatamente este plano, repita com: --apply --expect %d\n", len(r.Planned))
+		if r.Deferred > 0 {
+			fmt.Fprintf(out, "Ficam mais %d para depois: grave esta parte e simule de novo.\n", r.Deferred)
+		}
 	}
 }
 

@@ -34,11 +34,11 @@ b sync --backfill --type movie --since 2026-01-01 --until 2026-06-30
 | `--type` | `movie`, `series` ou `anime`. `anime` é só ID do Kitsu; anime com ID do IMDb conta como `series` |
 | `--since`, `--until` | Data em que foi assistido, em UTC. Os dois dias são incluídos |
 
-1. Simule. Se houver `adiados`, repita: cada execução identifica até 20 títulos novos.
+1. Simule. Se a saída pedir, repita: cada execução identifica até 20 títulos novos.
 2. Confira a lista. Itens marcados em lote entram no SIMKL com a data da marcação, e **o worker não desfaz gravações**.
 3. Repita o comando com `--apply --expect N`, com o N da simulação. Se o plano tiver mudado, nada é gravado.
 
-Gravar exige ao menos um filtro e não funciona em `SYNC_MODE=preview`. Cada execução grava até `SYNC_MAX_WRITES` itens.
+Gravar exige ao menos um filtro e não funciona em `SYNC_MODE=preview`. Cada execução grava até `SYNC_MAX_WRITES` itens; se houver mais, grave a parte e simule de novo.
 
 ## Vincular outro perfil ou outra conta SIMKL
 Um perfil sem vínculo nunca é sincronizado. Cada perfil precisa de uma conta SIMKL diferente.
