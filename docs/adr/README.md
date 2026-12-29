@@ -1,0 +1,12 @@
+# Architecture Decision Records
+
+Use ADRs curtos, numerados e versionados. Estados: Proposto, Aceito, Rejeitado, Substituído. Decisões aceitas não devem ser reescritas para mudar seu sentido; crie outro ADR e vincule ambos. Hipóteses de API não são fatos: mantenha evidências em docs/api-contracts.md. Antes de implementar decisão proposta, valide seus pré-requisitos e registre a aceitação; mudanças de escopo ou risco exigem aprovação do mantenedor.
+
+| ADR | Decisão | Estado inicial |
+|---|---|---|
+| [0001](0001-architecture.md) | Worker Go independente | Aceito |
+| [0002](0002-api-evidence.md) | Contratos baseados em evidência | Aceito |
+| [0003](0003-sync-semantics.md) | Histórico unidirecional e reconciliação | Aceito |
+| [0004](0004-state.md) | Redis compartilhado e isolamento | Proposto |
+| [0005](0005-deployment.md) | Docker/Dokploy e segurança | Aceito |
+| [0006](0006-identity.md) | Associação de perfis e IDs | Aceito |
