@@ -2,7 +2,7 @@
 
 Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em produção: `v0.1.0-rc.4`, sem alertas configurados.
 
-**Fase atual: 14.** O bridge roda na VPS em `future-only`, com filmes, episódios e anime gravados automaticamente. As fases 8 a 12 saíram na `v0.1.0-rc.3`; as fases 13 e 14, na `v0.1.0-rc.4`, em produção desde 2026-12-29. A Fase 6 segue aberta até concluir os testes de produção.
+**Fase atual: 15.** O bridge roda na VPS em `future-only`, com filmes, episódios e anime gravados automaticamente. As fases 8 a 12 saíram na `v0.1.0-rc.3`; as fases 13 e 14, na `v0.1.0-rc.4`, em produção desde 2026-12-29; a fase 15, na `v0.1.0-rc.5`, ainda não instalada. A Fase 6 segue aberta até concluir os testes de produção.
 
 | Fase | Situação |
 |---|---|
@@ -20,7 +20,7 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 12 Sentido inverso | Só investigação e o comando de leitura `compare`. O [ADR-0013](docs/adr/0013-reverse-sync.md) decide não gravar no Nuvio: a comparação real não achou nada faltando |
 | 13 Avisos e backup | [ADR-0014](docs/adr/0014-alerts.md): Telegram, Discord ou ntfy. Testes com servidores simulados e contêiner local. Nenhum aviso real enviado. `backup` testado na VPS com o worker em execução |
 | 14 Scrobble | Etapa 1, só ouvir: [ADR-0015](docs/adr/0015-addon-scrobble.md). Verificado em 2026-12-29 com PC e TV reais ([aparelhos](docs/scrobble.md#aparelhos-testados)); faltam celular, anime e fim do vídeo. Não grava no SIMKL |
-| 15 Scrobble, envio | Etapa 2 em `feat/scrobble-send`: `SCROBBLE_MODE` em `log`, `preview` ou `send`. Só testes simulados; nenhuma escrita real |
+| 15 Scrobble, envio | Etapa 2 na `v0.1.0-rc.5`: `SCROBBLE_MODE` em `log`, `preview` ou `send`. Em 2026-12-29, simulação com conta real identificou filme, episódio e anime sem gravar. Envio testado só com servidor simulado |
 | 16 SIMKL para o Nuvio | Só proposta: [ADR-0016](docs/adr/0016-reverse-additions.md). Sem código |
 
 ## Evidências da VPS

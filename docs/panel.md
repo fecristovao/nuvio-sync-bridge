@@ -15,7 +15,7 @@ O painel mostra vínculos, datas, contagens, erros e os IDs dos itens pendentes.
 Só esta máquina alcança a porta. O modo `preview` não grava nada:
 
 ```powershell
-docker run --rm -it --env-file bridge.env -e SYNC_MODE=preview -e PANEL_ADDR=:8080 -e PANEL_PASSWORD=TROQUE-ESTA-SENHA -p 127.0.0.1:18080:8080 -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.4
+docker run --rm -it --env-file bridge.env -e SYNC_MODE=preview -e PANEL_ADDR=:8080 -e PANEL_PASSWORD=TROQUE-ESTA-SENHA -p 127.0.0.1:18080:8080 -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.5
 ```
 
 Abra <http://127.0.0.1:18080>. `Ctrl+C` encerra.

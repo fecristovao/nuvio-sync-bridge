@@ -48,7 +48,7 @@ SIMKL_CLIENT_ID=
 2. Descubra os identificadores e autorize o SIMKL:
 
 ```sh
-b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.4 "$@"; }
+b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.5 "$@"; }
 b profiles
 b simkl-login
 ```
