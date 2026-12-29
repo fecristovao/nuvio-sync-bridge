@@ -12,6 +12,7 @@ import (
 	"github.com/fecristovao/nuvio-sync-bridge/internal/domain"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/fakes"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/store"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/sync"
 )
 
 type rig struct {
@@ -230,5 +231,20 @@ func TestSelectiveBackfill(t *testing.T) {
 	}
 	if out, err := r.run(append(args, "--apply", "--expect", "1")...); err != nil || !r.s.Has("102") || r.s.Has("101") {
 		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestBackfillSaysWhatItLeftOut(t *testing.T) {
+	const warning = "Parte do plano não foi enviada"
+	for _, tt := range []struct {
+		deferred int
+		applied  bool
+		want     bool
+	}{{3, true, true}, {0, true, false}, {3, false, false}} {
+		var out strings.Builder
+		printBackfill(&out, &sync.Report{Deferred: tt.deferred}, tt.applied)
+		if strings.Contains(out.String(), warning) != tt.want {
+			t.Errorf("%+v: %q", tt, out.String())
+		}
 	}
 }

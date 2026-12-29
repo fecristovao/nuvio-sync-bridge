@@ -394,6 +394,9 @@ func printBackfill(out io.Writer, r *sync.Report, applied bool) {
 		printCounts(out, held)
 	}
 	switch {
+	case applied && r.Deferred > 0:
+		// The worker never sends old items by itself.
+		fmt.Fprintln(out, "Parte do plano não foi enviada: passou do limite por execução ou o histórico mudou. Simule de novo e repita.")
 	case applied:
 	case r.Deferred > 0:
 		fmt.Fprintln(out, "Há itens não avaliados ou acima do limite por execução. Repita a simulação antes de gravar.")
