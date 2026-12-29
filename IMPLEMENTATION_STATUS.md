@@ -2,7 +2,7 @@
 
 Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em produção: `v0.1.0-rc.2`.
 
-**Fase atual: 12.** O bridge roda na VPS em `future-only`, com filmes, episódios e anime gravados automaticamente. As fases 8 a 12 saem na `v0.1.0-rc.3`. A Fase 6 segue aberta até concluir os testes de produção.
+**Fase atual: 14.** O bridge roda na VPS em `future-only`, com filmes, episódios e anime gravados automaticamente. As fases 8 a 12 saíram na `v0.1.0-rc.3`; as fases 13 e 14, na `v0.1.0-rc.4`. Nenhuma das duas está em produção. A Fase 6 segue aberta até concluir os testes de produção.
 
 | Fase | Situação |
 |---|---|
@@ -18,8 +18,8 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 10 Gerador de vínculos | [ADR-0012](docs/adr/0012-dynamic-bindings.md). Testes locais prontos; com a conta real, só lendo, gerou uma linha equivalente à em uso |
 | 11 Painel | [ADR-0011](docs/adr/0011-admin-panel.md). Testes locais prontos e conferido no navegador, na máquina de desenvolvimento. Não testado na VPS |
 | 12 Sentido inverso | Só investigação e o comando de leitura `compare`. O [ADR-0013](docs/adr/0013-reverse-sync.md) decide não gravar no Nuvio: a comparação real não achou nada faltando |
-| 13 Avisos e backup | [ADR-0014](docs/adr/0014-alerts.md): Telegram, Discord ou ntfy. Testes com servidores simulados e contêiner local. Nenhum aviso real enviado; sem publicação |
-| 14 Scrobble | Etapa 1, só ouvir: [ADR-0015](docs/adr/0015-addon-scrobble.md). Testes simulados prontos; nenhum aparelho real testado; sem publicação. Não grava no SIMKL |
+| 13 Avisos e backup | [ADR-0014](docs/adr/0014-alerts.md): Telegram, Discord ou ntfy. Testes com servidores simulados e contêiner local. Nenhum aviso real enviado. `backup` testado na VPS com o worker em execução |
+| 14 Scrobble | Etapa 1, só ouvir: [ADR-0015](docs/adr/0015-addon-scrobble.md). Testes simulados prontos; nenhum aparelho real testado. Não grava no SIMKL |
 
 ## Evidências da VPS
 Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. Depois, verificado por SSH no mesmo dia, só com leitura e autorizado pelo mantenedor: `v0.1.0-rc.2` em `future-only`; no primeiro ciclo, 37 itens de anime gravados e confirmados e 1 já presente. Nos ciclos seguintes, a cada 2 min por 55 min, nenhuma falha e nenhum reenvio. `doctor` sem falhas, 44 itens sincronizados, 1 retido (`missing_episode`), 8,4 MiB de memória, nenhum reinício e nenhuma porta aberta.
@@ -137,9 +137,9 @@ A revisão do código achou e corrigiu um defeito: um backfill acima de `SYNC_MA
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Atualizar a VPS para a `v0.1.0-rc.3` ([passos](docs/operations.md#atualizar)).
+1. Atualizar a VPS para a `v0.1.0-rc.4` ([passos](docs/operations.md#atualizar)).
 2. Concluir os [testes em produção](docs/production-validation.md).
-3. Criar o bot do Telegram ([passos](docs/operations.md#receber-avisos-no-telegram)) e testar o [scrobble](docs/scrobble.md) em cada aparelho, depois da próxima versão.
+3. Criar o bot do Telegram ([passos](docs/operations.md#receber-avisos-no-telegram)) e testar o [scrobble](docs/scrobble.md) em cada aparelho.
 
 ## Riscos e limitações
 - Ficam pendentes: especiais, filmes de anime e, com ID do IMDb, partes seguintes de animes divididos e a maior parte dos de numeração contínua. Reassistidas não são enviadas.

@@ -55,8 +55,11 @@ func TestScrobbleReceiver(t *testing.T) {
 }
 
 func TestSharedAddons(t *testing.T) {
-	ps := []nuvio.Profile{{ID: "a", Index: 1}, {ID: "b", Index: 2, UsesPrimaryAddons: true}, {ID: "c", Index: 3}}
-	if sharing(ps, "a") != 1 || sharing(ps, "b") != 0 || sharing(ps, "c") != 0 {
-		t.Fatal("contagem")
+	yes, no := true, false
+	ps := []nuvio.Profile{{ID: "a", Index: 1}, {ID: "b", Index: 2, UsesPrimaryAddons: &yes}, {ID: "c", Index: 3, UsesPrimaryAddons: &no}, {ID: "d", Index: 4}}
+	for id, want := range map[string][2]int{"a": {1, 1}, "b": {}, "c": {}, "x": {}} {
+		if shared, unknown := sharing(ps, id); shared != want[0] || unknown != want[1] {
+			t.Errorf("%s: %d %d", id, shared, unknown)
+		}
 	}
 }

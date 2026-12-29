@@ -54,8 +54,8 @@ type Profile struct {
 	UserID string `json:"user_id"`
 	Index  int    `json:"profile_index"`
 	Name   string `json:"name"`
-	// UsesPrimaryAddons means it shares the addons of profile 1.
-	UsesPrimaryAddons bool `json:"uses_primary_addons"`
+	// UsesPrimaryAddons means it shares the addons of profile 1. Nil: not told.
+	UsesPrimaryAddons *bool `json:"uses_primary_addons"`
 }
 
 // Cursor is the server's event counter for a profile's history.

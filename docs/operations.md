@@ -61,7 +61,7 @@ O UUID muda e o vínculo para. Atualize `BRIDGE_BINDINGS` e crie a baseline como
 `b simkl-login` com a mesma conta. Baseline e estado são preservados. A autorização expira após 180 dias sem uso.
 
 ## Receber avisos no Telegram
-Disponível depois da `v0.1.0-rc.3`.
+A partir da `v0.1.0-rc.4`.
 
 1. No Telegram, abra o [@BotFather](https://t.me/BotFather), envie `/newbot` e siga as perguntas. Ele responde com o token do bot.
 2. Preencha `TELEGRAM_BOT_TOKEN` com esse token e faça o deploy. Trate-o como senha.
@@ -74,7 +74,7 @@ O aviso sai uma vez, quando um vínculo passa `ALERT_AFTER` sem sincronizar, e o
 Para usar Discord ou ntfy, preencha `ALERT_URL` no lugar das variáveis do Telegram. Quem conhece esse endereço pode usá-lo.
 
 ## Backup com o worker em execução
-Disponível depois da `v0.1.0-rc.3`. O arquivo contém tokens e histórico: guarde-o cifrado ou em local restrito.
+A partir da `v0.1.0-rc.4`. O arquivo contém tokens e histórico: guarde-o cifrado ou em local restrito.
 
 ```sh
 umask 077

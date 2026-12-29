@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/fecristovao/nuvio-sync-bridge/internal/addon"
@@ -46,27 +47,33 @@ func (a *app) addonURLs(ctx context.Context, base string) error {
 	}
 	for _, b := range a.cfg.Bindings {
 		fmt.Fprintf(a.out, "%s (perfil %d)\n  https://%s%s\n", b.Name, b.NuvioProfileIndex, u.Host, addon.Path(a.cfg.ScrobbleSecret, b.ID()))
-		if n := sharing(ps, b.NuvioProfileUUID); n > 0 {
-			fmt.Fprintf(a.out, "  ATENÇÃO: %d outro(s) perfil(is) usam os addons deste. O que eles assistirem chegaria como se fosse dele.\n", n)
+		shared, unknown := sharing(ps, b.NuvioProfileUUID)
+		if shared > 0 {
+			fmt.Fprintf(a.out, "  ATENÇÃO: %d outro(s) perfil(is) usam os addons deste. O que eles assistirem chegaria como se fosse dele.\n", shared)
+		}
+		if unknown > 0 {
+			fmt.Fprintln(a.out, "  ATENÇÃO: o Nuvio não informou se outros perfis usam os addons deste. Confira no aplicativo.")
 		}
 	}
 	fmt.Fprintln(a.out, "\nCada endereço é uma senha. Instale só no perfil indicado. Trocar SCROBBLE_SECRET cancela todos.")
 	return nil
 }
 
-// sharing counts the profiles that use the addons of this one. The apps offer
-// that only for profile 1, and the events do not say who is watching.
-func sharing(ps []nuvio.Profile, id string) int {
-	n, primary := 0, false
+// sharing counts the profiles that use the addons of this one, and those whose
+// setting is unknown. The apps offer that only for profile 1, and the events do
+// not say who is watching.
+func sharing(ps []nuvio.Profile, id string) (shared, unknown int) {
+	if !slices.ContainsFunc(ps, func(p nuvio.Profile) bool { return p.ID == id && p.Index == 1 }) {
+		return 0, 0
+	}
 	for _, p := range ps {
-		if p.ID == id {
-			primary = p.Index == 1
-		} else if p.UsesPrimaryAddons {
-			n++
+		switch {
+		case p.ID == id:
+		case p.UsesPrimaryAddons == nil:
+			unknown++
+		case *p.UsesPrimaryAddons:
+			shared++
 		}
 	}
-	if !primary {
-		return 0
-	}
-	return n
+	return shared, unknown
 }
