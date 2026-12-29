@@ -10,7 +10,7 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main` (`git l
 | 6.1 Hardening | Concluído |
 | 6.2 Leitura real | Aprovada ([evidências](docs/api-contracts.md#validação-ao-vivo)) |
 | 6.3 Primeira escrita real | Um episódio gravado e confirmado por releitura; repetição não reenviou. Conferido no site pelo mantenedor. Worker contínuo reiniciado com `docker restart`: 0 reenvios ([roteiro](docs/live-validation.md), etapa C) |
-| 6.4 Deploy | Preparado: `v0.1.0-rc.1`, [roteiro](docs/deployment.md) e [operação](docs/operations.md). **Não executado**; a escrita na VPS exige autorização |
+| 6.4 Deploy | Pré-lançamento [`v0.1.0-rc.1`](https://github.com/fecristovao/nuvio-sync-bridge/releases/tag/v0.1.0-rc.1) publicado com CI verde; imagem baixada sem login e executada. Preparado: [roteiro](docs/deployment.md) e [operação](docs/operations.md). **Não executado**; a escrita na VPS exige autorização |
 | 6.5 Validação em produção | Não iniciada: [testes](docs/production-validation.md) |
 
 ## Hardening
