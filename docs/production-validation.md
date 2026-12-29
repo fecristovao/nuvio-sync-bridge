@@ -17,7 +17,7 @@ Com a `v0.1.0-rc.2`, verificado na VPS em 2026-12-29: 37 episódios de anime com
 | 5 | Reinício do contêiner | *Restart* no Dokploy | `written` 0 e nenhum item repetido | Pendente |
 | 6 | Reinício da VPS | Em horário combinado, pois afeta os outros serviços | O worker volta sozinho | Pendente |
 | 7 | Sessão do Nuvio | Mais de 7 dias sem intervenção nem reinício: a sessão observada vale 168 h | `Nuvio respondeu` recente, sem erro de autenticação | Pendente |
-| 8 | Token do SIMKL, válido por 7 dias | `b doctor` 8 dias após a autorização | `OK` na conta e na consulta. Após a `v0.1.0-rc.2`, `b status` também mostra a validade, e o log registra a renovação | Pendente |
+| 8 | Token do SIMKL, válido por 7 dias | `b doctor` 8 dias após a autorização | `OK` na conta e na consulta. A partir da `v0.1.0-rc.3`, `b status` também mostra a validade, e o log registra a renovação | Pendente |
 | 9 | Indisponibilidade | Ver abaixo | Falha registrada e recuperação sem duplicar | Pendente |
 | 10 | Recursos | Ver abaixo | Abaixo dos limites | Pendente |
 

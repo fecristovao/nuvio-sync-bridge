@@ -1,7 +1,7 @@
 # ADR-0013: Não sincronizar do SIMKL para o Nuvio por enquanto
-- Estado: Proposto
+- Estado: Aceito
 - Data: 2026-12-29
-- Responsáveis: aguardando decisão do mantenedor
+- Responsáveis: mantenedor (aprovado em 2026-12-29)
 - Relacionados: [ADR-0003](0003-sync-semantics.md) (sentido único), [ADR-0006](0006-identity.md)
 
 ## Contexto
@@ -15,7 +15,7 @@ Não alterar nem perder o histórico do Nuvio, não criar ciclos e respeitar as 
 - **Importação manual, de uma vez**: mesma escrita, com simulação e confirmação, sem ciclo contínuo.
 - **Só comparar**: mostra a diferença; quem decide marca no Nuvio.
 
-## Decisão proposta
+## Decisão
 Adotar a terceira, com `bridge compare`. Reavaliar a segunda se a comparação passar a mostrar diferenças reais.
 
 ## Consequências e trade-offs
@@ -38,7 +38,7 @@ UNVERIFIED: se a API hospedada do Nuvio se comporta como o self-host nas escrita
 `compare` não faz nenhuma escrita nos dois serviços e confere conta e perfil antes de mostrar o resultado.
 
 ## Notas de implementação
-`compare` está em `feat/compare` para avaliação, antes da decisão. Sem mesclar nem publicar. Ele baixa a biblioteca inteira do SIMKL, por isso só roda quando alguém o executa.
+`compare` foi publicado na `v0.1.0-rc.3`. Ele baixa a biblioteca inteira do SIMKL, por isso só roda quando alguém o executa.
 
 ## Gatilhos para revisão
 `compare` mostrar itens que faltam de fato, ou uso regular de outro aplicativo que marque direto no SIMKL.

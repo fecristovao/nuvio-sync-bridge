@@ -2,7 +2,7 @@
 
 Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em produção: `v0.1.0-rc.2`.
 
-**Fase atual: 7.** O bridge está instalado na VPS e o suporte a anime está implementado, com leitura real aprovada e **uma** escrita real confirmada por releitura. A sincronização contínua está ativa na VPS. A Fase 6 segue aberta até concluir os testes de produção.
+**Fase atual: 12.** O bridge roda na VPS em `future-only`, com filmes, episódios e anime gravados automaticamente. As fases 8 a 12 saem na `v0.1.0-rc.3`. A Fase 6 segue aberta até concluir os testes de produção.
 
 | Fase | Situação |
 |---|---|
@@ -13,11 +13,11 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 6.4 Deploy | `v0.1.0-rc.1` [publicada](https://github.com/fecristovao/nuvio-sync-bridge/releases/tag/v0.1.0-rc.1) e instalada na VPS, [dentro da stack existente](docs/deployment.md#alternativa-dentro-de-uma-stack-existente). `doctor` sem falhas |
 | 6.5 Validação em produção | Em aberto: [testes](docs/production-validation.md). Baseline criada e `future-only` ativo; 6 itens novos sincronizados (5 filmes e 1 episódio) |
 | 7 Anime (Kitsu e IMDb) | Código e testes locais prontos. [Leitura real](docs/anime-validation.md) aprovada: os 403 itens já estavam no SIMKL. Um episódio gravado e confirmado; repetição recusada |
-| 8 Backfill seletivo | Código e testes locais prontos em `feat/selective-backfill`. Simulação real completa; nenhuma escrita real nem publicação |
-| 9 Estabilidade | Em `feat/stability`, que inclui a Fase 8. Código e testes locais prontos. Sem publicação |
-| 10 Gerador de vínculos | Em `feat/bindings-command`, para avaliar o [ADR-0012](docs/adr/0012-dynamic-bindings.md), ainda proposto. Testes locais prontos; com a conta real, só lendo, gerou uma linha equivalente à em uso |
-| 11 Painel | Em `feat/admin-panel`, para avaliar o [ADR-0011](docs/adr/0011-admin-panel.md), ainda proposto. Testes locais prontos e conferido no navegador, na máquina de desenvolvimento |
-| 12 Sentido inverso | Só investigação e o comando de leitura `compare`, em `feat/compare`. O [ADR-0013](docs/adr/0013-reverse-sync.md), proposto, recomenda não gravar no Nuvio: a comparação real não achou nada faltando |
+| 8 Backfill seletivo | Código e testes locais prontos. Simulação real completa, também na VPS; nenhuma escrita real |
+| 9 Estabilidade | Código e testes locais prontos. Falta ver uma renovação real |
+| 10 Gerador de vínculos | [ADR-0012](docs/adr/0012-dynamic-bindings.md). Testes locais prontos; com a conta real, só lendo, gerou uma linha equivalente à em uso |
+| 11 Painel | [ADR-0011](docs/adr/0011-admin-panel.md). Testes locais prontos e conferido no navegador, na máquina de desenvolvimento. Não testado na VPS |
+| 12 Sentido inverso | Só investigação e o comando de leitura `compare`. O [ADR-0013](docs/adr/0013-reverse-sync.md) decide não gravar no Nuvio: a comparação real não achou nada faltando |
 
 ## Evidências da VPS
 Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. Depois, verificado por SSH no mesmo dia, só com leitura e autorizado pelo mantenedor: `v0.1.0-rc.2` em `future-only`; no primeiro ciclo, 37 itens de anime gravados e confirmados e 1 já presente. Nos ciclos seguintes, a cada 2 min por 55 min, nenhuma falha e nenhum reenvio. `doctor` sem falhas, 44 itens sincronizados, 1 retido (`missing_episode`), 8,4 MiB de memória, nenhum reinício e nenhuma porta aberta.
@@ -113,7 +113,7 @@ A retenção por numeração está correta: ver [contratos](docs/api-contracts.m
 O primeiro tem teste de regressão que falhava antes da correção. Contra servidores simulados: `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0 e build da imagem aprovados. No mesmo volume, `v0.1.0-rc.2` → versão nova → `rc.2` → versão nova: baseline preservada, cada item enviado uma vez e sem mudança no banco.
 
 ## Testes das Fases 10 a 12, em 2026-12-29
-Contra servidores simulados: `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0 e build da imagem aprovados. Com a conta real, só leitura e em `preview`: todos os comandos do [roteiro de checkpoints](docs/checkpoints.md) deram o resultado esperado. Nada foi gravado no SIMKL nem no Nuvio.
+Contra servidores simulados: `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0 e build da imagem aprovados. Com a conta real, só leitura e em `preview`: `status`, `doctor`, `sync`, `sync --backfill`, `bindings`, `compare` e o painel deram o resultado esperado. Nada foi gravado no SIMKL nem no Nuvio.
 
 Ensaio do worker contínuo, com a imagem em contêiner de 128 MB e servidores simulados. **Não substitui** os [testes em produção](docs/production-validation.md):
 
@@ -133,10 +133,8 @@ A revisão do código achou e corrigiu um defeito: um backfill acima de `SYNC_MA
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-O que ainda não foi mesclado tem um [roteiro de checkpoints](docs/checkpoints.md).
-
 1. Decidir se os 33 itens antigos que faltam devem ser [enviados](docs/operations.md#enviar-parte-do-histórico-antigo). 32 foram marcados em lote e iriam com a data da marcação.
-2. Decidir os ADRs propostos [0011](docs/adr/0011-admin-panel.md), [0012](docs/adr/0012-dynamic-bindings.md) e [0013](docs/adr/0013-reverse-sync.md).
+2. Atualizar a VPS para a `v0.1.0-rc.3` ([passos](docs/operations.md#atualizar)).
 3. Concluir os [testes em produção](docs/production-validation.md).
 
 ## Riscos e limitações
@@ -149,4 +147,4 @@ O que ainda não foi mesclado tem um [roteiro de checkpoints](docs/checkpoints.m
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Mesclar as Fases 8 e 9 e publicar a `v0.1.0-rc.3` ([notas prontas](docs/releases/v0.1.0-rc.3.md)), com autorização. Depois: [roadmap](docs/ROADMAP.md); os itens 4 a 6 exigem ADR aprovado.
+Atualizar a VPS e observar a primeira renovação da autorização do SIMKL, prevista para 2027-01-04. Depois: [roadmap](docs/ROADMAP.md).

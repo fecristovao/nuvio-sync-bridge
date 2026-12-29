@@ -20,7 +20,7 @@ Em uma [stack existente](deployment.md#alternativa-dentro-de-uma-stack-existente
 O healthcheck do contêiner mede só se o worker está vivo; API fora do ar não o reinicia. Logs em JSON, no Dozzle ou no Dokploy, sem títulos nem credenciais. Erros e motivos: [troubleshooting.md](troubleshooting.md).
 
 ## Enviar parte do histórico antigo
-Disponível depois da `v0.1.0-rc.2`. O que existia antes da baseline não é enviado sozinho. `--backfill` escolhe uma parte, sem mudar `SYNC_MODE`:
+A partir da `v0.1.0-rc.3`. O que existia antes da baseline não é enviado sozinho. `--backfill` escolhe uma parte, sem mudar `SYNC_MODE`:
 
 ```sh
 b sync --backfill                                         # simula tudo o que é antigo
@@ -43,7 +43,7 @@ Gravar exige ao menos um filtro e não funciona em `SYNC_MODE=preview`. Cada exe
 ## Vincular outro perfil ou outra conta SIMKL
 Um perfil sem vínculo nunca é sincronizado. Cada perfil precisa de uma conta SIMKL diferente.
 
-Nas versões com o comando `bindings`, os passos 2 e 3 viram `b bindings --profile INDEX --name NOME`: ele confere o perfil e a conta e imprime a linha `BRIDGE_BINDINGS` inteira, com os vínculos atuais mantidos. Não altera nada; cole a linha na configuração e faça **Deploy**. `b bindings --remove NOME` faz o mesmo para retirar um vínculo.
+A partir da `v0.1.0-rc.3`, os passos 2 e 3 viram `b bindings --profile INDEX --name NOME`: ele confere o perfil e a conta e imprime a linha `BRIDGE_BINDINGS` inteira, com os vínculos atuais mantidos. Não altera nada; cole a linha na configuração e faça **Deploy**. `b bindings --remove NOME` faz o mesmo para retirar um vínculo.
 
 1. `b simkl-login`. Abra o link em uma janela anônima, **conectado à conta SIMKL desse perfil**, e anote o `simkl_account_id`. O aviso de que nenhuma associação usa a conta é esperado.
 2. `b profiles` para os IDs do perfil.

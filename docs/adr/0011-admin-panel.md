@@ -1,7 +1,7 @@
 # ADR-0011: Painel administrativo somente leitura
-- Estado: Proposto
+- Estado: Aceito
 - Data: 2026-12-29
-- Responsáveis: aguardando decisão do mantenedor
+- Responsáveis: mantenedor (aprovado em 2026-12-29)
 - Relacionados: [ADR-0001](0001-architecture.md) (sem UI no MVP), [ADR-0005](0005-deployment.md) (sem porta pública), [ADR-0007](0007-sqlite-state.md)
 
 ## Contexto
@@ -15,7 +15,7 @@ Limite de 128 MB, nenhum serviço novo, histórico pessoal e tokens no mesmo vol
 - **Contêiner separado lendo o volume**: isola a porta, mas dois processos passam a depender do formato do banco e o painel teria acesso aos tokens.
 - **Servidor HTTP no worker, só leitura**: um processo, biblioteca padrão do Go. Uma falha no painel fica no mesmo processo que tem as credenciais.
 
-## Decisão proposta
+## Decisão
 Adotar a terceira, desligada por padrão:
 1. Só responde a `GET`. Nenhuma ação grava no SIMKL, muda modo ou vínculo.
 2. Nunca mostra tokens, e-mail ou `client_id`.
@@ -35,7 +35,7 @@ Medido na máquina de desenvolvimento, com 128 MB e 1.888 itens: 10,9 MiB em esp
 Testes de acesso sem senha, métodos diferentes de `GET` e ausência de segredos nas respostas; memória abaixo do limite.
 
 ## Notas de implementação
-Implementado em `feat/admin-panel` para avaliação, antes da decisão. Sem mesclar nem publicar. Senha de pelo menos 16 caracteres, porque não há bloqueio por tentativas. Uso em [panel.md](../panel.md).
+Implementado na `v0.1.0-rc.3`. Senha de pelo menos 16 caracteres, porque não há bloqueio por tentativas. Uso em [panel.md](../panel.md).
 
 ## Gatilhos para revisão
 Necessidade de executar ações pelo painel ou de mais de um usuário.
