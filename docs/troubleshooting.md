@@ -19,14 +19,14 @@ Comece por `bridge status`, que mostra o último erro de cada associação, e `b
 
 | Motivo | Significado |
 |---|---|
-| `anime_unmapped`, `special_unmapped` | Sem mapeamento confiável (ADR-0006). Vale para anime sem ID do Kitsu e para especiais. |
+| `anime_unmapped`, `special_unmapped` | Sem mapeamento confiável (ADR-0006). Vale para especiais e para anime sem ID do Kitsu ou do IMDb. |
 | `anime_season` | Anime do Kitsu com temporada diferente de 1 ([ADR-0009](adr/0009-anime-kitsu.md)). |
 | `anime_format` | O título é filme, especial ou clipe, ou o SIMKL não informa o formato. |
 | `unknown_date` | O Nuvio não informou uma data plausível; não inventamos uma. |
 | `title_unresolved`, `episode_unknown` | Ausente no catálogo do SIMKL. Nova tentativa em 24 h. |
 | `numbering_unverified` | O SIMKL não liga o episódio a nenhum do TMDB, então não há como confirmar o número. Em anime: o SIMKL devolveu o histórico em um formato não documentado. Nova tentativa em 24 h. |
 | `catalog_error` | O SIMKL respondeu algo inutilizável para este título. Nova tentativa em 24 h. |
-| `numbering_divergent`, `id_mismatch` | SIMKL e TMDB numeram ou agrupam a série de forma diferente. Em anime: o título do SIMKL não declara o mesmo ID do Kitsu. |
+| `numbering_divergent`, `id_mismatch` | SIMKL e TMDB numeram ou agrupam a série de forma diferente. Em anime: o título do SIMKL não declara o mesmo ID, ou TMDB e TVDB discordam do número ([ADR-0010](adr/0010-anime-imdb.md)). Abrir o anime por um catálogo do Kitsu evita o problema. |
 | `write_unconfirmed` | O SIMKL aceitou, mas a releitura não mostrou. Repetido com espera crescente. |
 | `write_rejected` | O SIMKL recusou o item. Nova tentativa em 24 h. |
 | `invalid_id`, `unsupported_id`, `invalid_type`, `missing_episode`, `type_mismatch` | Dados do Nuvio insuficientes para identificar o item. |

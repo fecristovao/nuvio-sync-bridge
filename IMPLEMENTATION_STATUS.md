@@ -12,7 +12,7 @@ Atualizado em 2026-12-29. Branch `feat/anime-kitsu`, a partir da `main` em `4baa
 | 6.3 Primeira escrita real | Um episódio gravado e confirmado por releitura; repetição não reenviou. Conferido no site pelo mantenedor. Worker contínuo reiniciado com `docker restart`: 0 reenvios ([roteiro](docs/live-validation.md), etapa C) |
 | 6.4 Deploy | `v0.1.0-rc.1` [publicada](https://github.com/fecristovao/nuvio-sync-bridge/releases/tag/v0.1.0-rc.1) e instalada na VPS, [dentro da stack existente](docs/deployment.md#alternativa-dentro-de-uma-stack-existente). `doctor` sem falhas |
 | 6.5 Validação em produção | Em aberto: [testes](docs/production-validation.md). Baseline criada e `future-only` ativo; 6 itens novos sincronizados (5 filmes e 1 episódio) |
-| 7 Anime do Kitsu | Código e testes locais prontos. [Leitura real](docs/anime-validation.md) aprovada: os 403 itens já estavam no SIMKL. Escrita real pendente |
+| 7 Anime (Kitsu e IMDb) | Código e testes locais prontos. [Leitura real](docs/anime-validation.md) aprovada: os 403 itens já estavam no SIMKL. Escrita real pendente |
 
 ## Evidências da VPS
 Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento, integridade, Nuvio (quatro perfis, histórico completo) e SIMKL sem falhas.
@@ -71,19 +71,22 @@ Também contra servidores simulados.
 | ID inexistente, título que não é anime, ID divergente, episódio inexistente, especial, filme, outra temporada | Retidos com o motivo, sem afetar os demais itens |
 | Escrita ambígua, 429, 503 e timeout em cada chamada de anime | Recuperação sem envio duplicado |
 | Releitura em formato desconhecido | Anime retido, sem novo envio |
+| IMDb: par divergente, ausente ou repetido, título dividido, filme, IMDb diferente | Retidos com o motivo |
+| Mesmo episódio por Kitsu e IMDb | Enviado uma vez |
+| **Conta real**, só simulação: 44 itens novos | 6 já no SIMKL; 38 planejados, 37 deles de anime com ID do IMDb; 0 retidos |
 | Volume criado pela imagem publicada `0.1.0-rc.1` → versão nova → `rc.1` → versão nova | Baseline preservada; cada item enviado uma vez; sem mudança no banco |
 
 ## Contratos
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Decidir o [ADR-0010](docs/adr/0010-anime-imdb.md), anime com ID do IMDb.
-2. Assistir a um episódio novo de anime aberto por um catálogo do Kitsu e autorizar [uma única escrita](docs/anime-validation.md).
+1. Enviar `status --pending` e os logs da VPS: um episódio de 06:36 UTC não chegou ao SIMKL.
+2. Autorizar [uma única escrita](docs/anime-validation.md) de anime.
 3. Autorizar merge e publicação da `v0.1.0-rc.2` ([notas propostas](docs/releases/v0.1.0-rc.2.md)).
 4. Histórico antigo: decidir depois.
 
 ## Riscos e limitações
-- Especiais, filmes de anime e anime sem ID do Kitsu ficam pendentes. Para IMDb há uma proposta (ADR-0010). Reassistidas não são enviadas.
+- Ficam pendentes: especiais, filmes de anime e, com ID do IMDb, partes seguintes de animes divididos e a maior parte dos de numeração contínua. Reassistidas não são enviadas.
 - Anime: se o Kitsu e o SIMKL dividirem um título de formas diferentes e o número existir nos dois, o episódio errado pode passar. Só a conferência de títulos conhecidos mostra isso.
 - Instalação na stack existente: risco de apagar o volume e de compartilhar segredos por `env_file` ([detalhes](docs/deployment.md#alternativa-dentro-de-uma-stack-existente)).
 - A numeração de origem do Nuvio não é informada na linha. Se o addon usar uma ordem diferente da do TMDB, um episódio trocado pode passar. Conferir na validação real.
@@ -92,4 +95,4 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Decidir o ADR-0010 e executar a etapa B de [anime-validation.md](docs/anime-validation.md). Depois: [roadmap](docs/ROADMAP.md).
+Investigar o episódio atrasado na VPS e executar a etapa B de [anime-validation.md](docs/anime-validation.md). Depois: [roadmap](docs/ROADMAP.md).

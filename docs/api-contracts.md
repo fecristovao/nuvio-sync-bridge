@@ -91,7 +91,7 @@ Base `https://api.simkl.com`. Tudo abaixo é SOURCE_VERIFIED por S1; o que já f
 SOURCE_VERIFIED por S1 em `/guides/anime` (Path B), `/api-reference/simkl/get-anime`, `/get-anime-episodes` e `/redirect`. A leitura foi observada [ao vivo](#validação-ao-vivo); a escrita, não.
 - `/redirect?kitsu=ID&type=anime` leva a `/anime/{id}`. IDs nativos de anime têm relação 1:1 com os títulos do SIMKL.
 - `GET /anime/{id}`: `ids.kitsu` em texto e `anime_type` (`tv`, `movie`, `ova`, `ona`, `special`, `music video` ou nulo).
-- `GET /anime/episodes/{id}`: episódio comum **sem** `season`; especial com `type: special`, `season: 0` e número próprio, que pode repetir o de um comum.
+- `GET /anime/episodes/{id}`: cada episódio traz os pares `tmdb` e `tvdb` (temporada e número), usados para anime com ID do IMDb ([ADR-0010](adr/0010-anime-imdb.md)). Episódio comum **sem** `season`; especial com `type: special`, `season: 0` e número próprio, que pode repetir o de um comum.
 - Escrita: `anime[]` com `ids` e `episodes[]`, sem temporada. O servidor converte `episodes[]` em temporada 1 (`/add-to-history`).
 - Leitura: `/sync/all-items` mostra anime na temporada 1. `/sync/watched` com `type: anime` também (LIVE_VERIFIED; a documentação não traz exemplo). O worker aceita só a temporada 1 e retém o resto.
 
@@ -129,4 +129,6 @@ Leitura de anime, no mesmo dia, autorizada pelo mantenedor e executada no PC com
 - Anime dividido, só no catálogo público: os IDs do Kitsu da segunda e da quarta partes de um título levaram cada um à sua parte no SIMKL.
 - Amostra pequena: o histórico não inclui título parcialmente assistido nem parte 2 em diante de um anime dividido.
 
-**Ainda não observado**: escrita de anime, renovação de sessão nos dois serviços, gravação de filme, `Location` de título não encontrado, estabilidade do UUID após editar um perfil.
+Em produção, no mesmo dia: 5 filmes e 1 episódio marcados na TV, sem o SIMKL nativo, foram gravados pelo worker e confirmados por releitura. A data no site não foi conferida.
+
+**Ainda não observado**: escrita de anime, renovação de sessão nos dois serviços, `Location` de título não encontrado, estabilidade do UUID após editar um perfil.

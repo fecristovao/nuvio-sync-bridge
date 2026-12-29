@@ -28,8 +28,8 @@ A sincronização é só do Nuvio para o SIMKL. Na dúvida sobre um item, o brid
 | Sincroniza | Não sincroniza |
 |---|---|
 | Filmes concluídos | Progresso parcial e reassistidas |
-| Episódios concluídos, inclusive anime do Kitsu a partir da `rc.2`, ainda não publicada | Exclusões e listas |
-| Vários perfis, cada um com sua conta SIMKL | Especiais, filmes de anime e anime sem ID do Kitsu |
+| Episódios concluídos, inclusive [anime](docs/adr/0010-anime-imdb.md) a partir da `rc.2`, ainda não publicada | Exclusões e listas |
+| Vários perfis, cada um com sua conta SIMKL | Especiais, filmes de anime e anime cuja numeração não pode ser confirmada |
 
 ## Começar
 

@@ -1,7 +1,7 @@
 # ADR-0010: Sincronizar anime identificado pelo IMDb
-- Estado: Proposto
+- Estado: Aceito
 - Data: 2026-12-29
-- Responsáveis: mantenedor (aprovação pendente)
+- Responsáveis: mantenedor (aprovado em 2026-12-29)
 - Relacionados: [ADR-0006](0006-identity.md), [ADR-0009](0009-anime-kitsu.md), que cobre só o Kitsu e continua valendo
 
 ## Contexto
@@ -15,7 +15,7 @@ Não adivinhar numeração nem casar por título. O Nuvio não diz de qual catá
 - **`shows[]` com `use_tvdb_anime_seasons`**: o SIMKL converte sozinho, mas supõe numeração do TVDB e pode gravar em um título diferente do que relemos.
 - **Conferir o par nos dois catálogos**: `/anime/episodes/{id}` informa temporada e número de cada episódio no TMDB e no TVDB.
 
-## Decisão proposta
+## Decisão
 Adotar a terceira, só para IMDb. Enviar se **todas** valerem:
 1. `/redirect` leva a um título de anime em formato de série, que declara o mesmo IMDb.
 2. Exatamente um episódio comum desse título tem, no TMDB **e** no TVDB, a mesma temporada e o mesmo número da linha do Nuvio.
@@ -37,6 +37,12 @@ Catálogo público consultado em 2026-12-29:
 
 ## Validação e critérios de aceitação
 Testes locais de cada condição, incluindo anime dividido e contínuo; simulação real; uma única escrita autorizada.
+
+## Notas de implementação
+- Motivos de retenção: `numbering_divergent` se só um catálogo concorda ou se há mais de um episódio com o par; `episode_unknown` se nenhum concorda.
+- O mesmo episódio pode chegar por Kitsu e por IMDb. Só um é enviado; o outro é reconhecido no ciclo seguinte.
+- O título em cache pela `v0.1.0-rc.1` não é reaproveitado, pois ela não conferia o IMDb declarado.
+- Simulação real em 2026-12-29: os 37 itens que motivaram este ADR foram planejados, todos para o título correto.
 
 ## Gatilhos para revisão
 O Nuvio passar a informar a origem da numeração, ou surgir divergência em um título conferido.

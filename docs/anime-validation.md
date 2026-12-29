@@ -1,9 +1,11 @@
 # Validação real de anime
 
-Continuação de [live-validation.md](live-validation.md) para o [ADR-0009](adr/0009-anime-kitsu.md). Cada etapa exige autorização do mantenedor.
+Continuação de [live-validation.md](live-validation.md) para o [ADR-0009](adr/0009-anime-kitsu.md) (Kitsu) e o [ADR-0010](adr/0010-anime-imdb.md) (IMDb). Cada etapa exige autorização do mantenedor.
 
 ## A. Leitura, sem gravar
 `sync --anime` simula **todos** os episódios do Kitsu, inclusive os da baseline, em qualquer modo. Recusa `--apply` e não altera o estado; só guarda em cache os títulos já identificados.
+
+Anime com ID do IMDb não entra nessa opção: aparece no `sync` comum, junto com as séries.
 
 No PC, com a imagem local e o estado da validação anterior:
 
@@ -33,7 +35,7 @@ Pare se algum título estiver errado ou se aparecer `numbering_unverified`.
 Só depois da etapa A e de nova autorização. Escolha um episódio realmente assistido, planejado e ausente do SIMKL:
 
 ```
-sync --apply --only 'kitsu:ID|1|EPISODIO'
+sync --apply --only 'CHAVE'
 ```
 
 Esperado: `gravados e confirmados: 1`. Repetir o comando deve ser recusado. Confira no site o episódio, a data e que nada mais mudou. `write_unconfirmed` significa que o SIMKL aceitou, mas a leitura não mostrou: **não insista**, confira no site.
@@ -46,5 +48,5 @@ Atualize em `preview`, como em [operations.md](operations.md#atualizar). Em `fut
 | Etapa | Situação |
 |---|---|
 | A. Leitura | Aprovada em 2026-12-29: 403 itens, todos já no SIMKL; 0 planejados, 0 retidos ([evidências](api-contracts.md#validação-ao-vivo)). Anime dividido conferido só no catálogo |
-| B. Uma escrita | Pendente. Nenhum item antigo serve: é preciso um episódio novo cuja chave comece com `kitsu:`. O primeiro anime novo veio com ID do IMDb, fora do ADR-0009 ([proposta](adr/0010-anime-imdb.md)) |
+| B. Uma escrita | Pendente. Há 37 episódios de um anime com ID do IMDb planejados. Kitsu usa o mesmo formato de escrita, mas nenhum item novo dele apareceu ainda |
 | C. Produção | Pendente |
