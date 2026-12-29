@@ -360,6 +360,9 @@ func (a *app) doctor(ctx context.Context) error {
 	stOK := check("armazenamento", err)
 	if stOK {
 		defer st.Close()
+		if size, err := st.Size(ctx); check("tamanho do banco", err) {
+			fmt.Fprintf(a.out, "       %.1f de %d MiB\n", float64(size)/(1<<20), store.MaxBytes>>20)
+		}
 	}
 	n, err := a.nuvio()
 	nOK := err == nil

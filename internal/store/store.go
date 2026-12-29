@@ -51,6 +51,17 @@ type Store struct {
 
 const schemaVersion = 1
 
+const (
+	pageBytes = 4096
+	// MaxBytes caps the database file. Past it SQLite refuses to grow, and the
+	// cycle fails before anything is sent to SIMKL.
+	MaxBytes = 64 << 20
+	// walBytes is what the write-ahead log is cut back to after a checkpoint.
+	walBytes = 4 << 20
+	// withdrawnTTL is how long items unmarked in Nuvio are remembered.
+	withdrawnTTL = 30 * 24 * time.Hour
+)
+
 const schema = `
 CREATE TABLE bindings (
   id TEXT PRIMARY KEY,
@@ -99,7 +110,9 @@ CREATE TABLE tokens (
 
 // Open creates or opens the database inside dir. The file holds credentials
 // and personal history, so it is readable by the owner only.
-func Open(ctx context.Context, dir string) (*Store, error) {
+func Open(ctx context.Context, dir string) (*Store, error) { return open(ctx, dir, MaxBytes) }
+
+func open(ctx context.Context, dir string, limit int64) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("store: diretório de dados indisponível: %w", err)
 	}
@@ -112,7 +125,10 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		return nil, err
 	}
 	q := url.Values{
-		"_pragma": {"busy_timeout(10000)", "journal_mode(WAL)", "synchronous(FULL)"},
+		"_pragma": {"busy_timeout(10000)", "journal_mode(WAL)", "synchronous(FULL)",
+			fmt.Sprintf("page_size(%d)", pageBytes),
+			fmt.Sprintf("max_page_count(%d)", limit/pageBytes),
+			fmt.Sprintf("journal_size_limit(%d)", walBytes)},
 		"_txlock": {"immediate"},
 	}
 	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?"+q.Encode())
@@ -125,6 +141,25 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		return nil, errors.Join(err, db.Close())
 	}
 	return s, nil
+}
+
+// Size returns the bytes used by the database file.
+func (s *Store) Size(ctx context.Context) (int64, error) {
+	var pages, size int64
+	if err := s.db.QueryRowContext(ctx, "SELECT page_count, page_size FROM pragma_page_count, pragma_page_size").Scan(&pages, &size); err != nil {
+		return 0, fmt.Errorf("store: %w", err)
+	}
+	return pages * size, nil
+}
+
+// prune drops data that no longer affects any decision. SQLite reuses the
+// freed pages, so the file stops growing.
+func prune(ctx context.Context, tx *sql.Tx, now time.Time) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM titles WHERE expires_at <= ?", now.UnixMilli()); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "DELETE FROM items WHERE state = 'withdrawn' AND updated_at <= ?", now.Add(-withdrawnTTL).UnixMilli())
+	return err
 }
 
 // Close releases the database.
@@ -211,6 +246,9 @@ func (s *Store) SaveSnapshot(ctx context.Context, binding string, items []domain
 	}
 	now := s.now().UnixMilli()
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := prune(ctx, tx, s.now()); err != nil {
+			return err
+		}
 		present := make(map[string]bool, len(items))
 		for _, w := range items {
 			key := w.Key()

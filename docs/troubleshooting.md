@@ -12,6 +12,7 @@ Comece por `bridge doctor`. Os erros trazem serviço, operação, tipo e código
 | `… contract` | A resposta mudou de formato. Nada é gravado. Compare com [api-contracts.md](api-contracts.md). |
 | `histórico mudou durante a leitura` | Atividade no Nuvio durante a paginação. O próximo ciclo tenta de novo. |
 | `outra execução está em andamento` | O worker e um comando manual coincidiram. Aguarde até 2 minutos. |
+| `database or disk is full` | O banco chegou a 64 MiB ou o disco encheu. Nada novo é gravado no SIMKL. Veja o tamanho com `doctor`. |
 | `escrita sem confirmação` | Queda durante a gravação. O próximo ciclo consulta o SIMKL antes de repetir. |
 
 ## Itens retidos

@@ -44,6 +44,7 @@ O arquivo foi validado com `docker compose config` e `docker stack config`. No S
 
 ## Operação
 - **Saúde**: o healthcheck mede se o laço está vivo, não os serviços externos. Para estes, use `doctor`.
+- **Espaço**: até 64 MiB de banco, mais o WAL, e 15 MB de logs por contêiner.
 - **Backup**: pare o serviço e copie todo o volume. Ele contém tokens e histórico.
 - **Atualização**: troque `BRIDGE_VERSION`. **Rollback**: volte a versão anterior.
 - **Logs**: JSON em stderr, visíveis no Dozzle, sem títulos nem credenciais.
