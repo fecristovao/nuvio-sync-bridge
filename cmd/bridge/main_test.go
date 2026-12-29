@@ -198,6 +198,7 @@ func TestSelectiveBackfill(t *testing.T) {
 	r := newRig(t)
 	r.s.Catalog["imdb:tt0000002"] = fakes.Show{SimklID: 102, Catalog: "movies"}
 	r.n.Add(fakes.Movie("tt0000002", time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)))
+	r.n.Add(fakes.Row{Profile: 1, ID: "tt0000003", Type: "series", WatchedAt: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC).UnixMilli()})
 	r.env["SYNC_MODE"] = "future-only"
 	if _, err := r.run("sync", "--backfill"); err == nil {
 		t.Fatal("aceito sem baseline")
@@ -218,7 +219,7 @@ func TestSelectiveBackfill(t *testing.T) {
 	}
 	args := []string{"sync", "--backfill", "--since", "2026-10-01", "--until", "2026-10-01"}
 	out, err := r.run(args...)
-	if err != nil || !strings.Contains(out, "--apply --expect 1") || !strings.Contains(out, "tt0000002: 1") || strings.Contains(out, "tt0000001") {
+	if err != nil || !strings.Contains(out, "--apply --expect 1") || !strings.Contains(out, "tt0000002: 1") || !strings.Contains(out, "tt0000003 (missing_episode): 1") || strings.Contains(out, "tt0000001") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if r.s.Count("/sync/history") != 0 {

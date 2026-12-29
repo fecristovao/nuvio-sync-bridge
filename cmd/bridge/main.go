@@ -134,6 +134,9 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 	}
 	a := &app{cfg: cfg, out: out, log: logging.New(errOut, cfg.LogLevel), owner: rand.Text()}
 	a.simkl = simkl.NewApp(cfg.SimklBaseURL, cfg.SimklClientID, version, 60*time.Second)
+	if name == "run" { // commands print to the terminal instead
+		a.simkl.Log = a.log
+	}
 	return cmd(ctx, a)
 }
 
@@ -381,6 +384,15 @@ func printBackfill(out io.Writer, r *sync.Report, applied bool) {
 		fmt.Fprintln(out, "planejados por título:")
 		printCounts(out, perTitle)
 	}
+	held := map[string]int{}
+	for key, reason := range r.HeldKeys {
+		id, _, _ := strings.Cut(key, "|")
+		held[id+" ("+string(reason)+")"]++
+	}
+	if len(held) > 0 {
+		fmt.Fprintln(out, "retidos por título:")
+		printCounts(out, held)
+	}
 	switch {
 	case applied:
 	case r.Deferred > 0:
@@ -430,6 +442,7 @@ func (a *app) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	src.Log = a.log
 	st, err := store.Open(ctx, a.cfg.DataDir)
 	if err != nil {
 		return err
@@ -549,6 +562,19 @@ func (a *app) status(ctx context.Context, listPending bool) error {
 		}
 		fmt.Fprintf(a.out, "\n%s\n  baseline: %s\n  Nuvio respondeu: %s\n  SIMKL respondeu: %s\n  última sincronização completa: %s\n",
 			b.Name, baseline, ago(act.NuvioOK), ago(act.SimklOK), ago(act.Success))
+		switch tok, err := st.LoadToken(ctx, b.SimklAccountID); {
+		case errors.Is(err, domain.ErrTokenMissing):
+			fmt.Fprintln(a.out, "  autorização SIMKL: ausente; execute simkl-login")
+		case err != nil:
+			return err
+		default:
+			// The worker renews it a day early, so a past date means it could not.
+			state := "válida até"
+			if !time.Now().Before(tok.ExpiresAt) {
+				state = "VENCIDA em"
+			}
+			fmt.Fprintf(a.out, "  autorização SIMKL: %s %s\n", state, tok.ExpiresAt.UTC().Format(time.RFC3339))
+		}
 		if act.Failure != "" {
 			fmt.Fprintf(a.out, "  FALHA no último ciclo, %s: %s\n", ago(act.FailureAt), logging.Scrub(act.Failure))
 		}
