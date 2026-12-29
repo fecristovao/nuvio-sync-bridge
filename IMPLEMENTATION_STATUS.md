@@ -1,8 +1,8 @@
 # Status da implementação
 
-Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em produção: `v0.1.0-rc.2`.
+Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em produção: `v0.1.0-rc.4`, sem alertas configurados.
 
-**Fase atual: 14.** O bridge roda na VPS em `future-only`, com filmes, episódios e anime gravados automaticamente. As fases 8 a 12 saíram na `v0.1.0-rc.3`; as fases 13 e 14, na `v0.1.0-rc.4`. Nenhuma das duas está em produção. A Fase 6 segue aberta até concluir os testes de produção.
+**Fase atual: 14.** O bridge roda na VPS em `future-only`, com filmes, episódios e anime gravados automaticamente. As fases 8 a 12 saíram na `v0.1.0-rc.3`; as fases 13 e 14, na `v0.1.0-rc.4`, em produção desde 2026-12-29. A Fase 6 segue aberta até concluir os testes de produção.
 
 | Fase | Situação |
 |---|---|
@@ -22,6 +22,8 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 14 Scrobble | Etapa 1, só ouvir: [ADR-0015](docs/adr/0015-addon-scrobble.md). Testes simulados prontos; nenhum aparelho real testado. Não grava no SIMKL |
 
 ## Evidências da VPS
+Atualização para a `v0.1.0-rc.4` feita pelo mantenedor e verificada por SSH em 2026-12-29: `version`, `status` e `doctor` sem falhas, estado preservado (baseline 1843, 49 sincronizados, 1 retido por `missing_episode`), primeiro ciclo `ok` e 7,5 MiB de memória. No mesmo dia a VPS ficou fora do ar das 15:00 às 15:55 UTC; a causa não foi determinada e não há sinal de falta de memória, CPU ou disco nos registros.
+
 Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. Depois, verificado por SSH no mesmo dia, só com leitura e autorizado pelo mantenedor: `v0.1.0-rc.2` em `future-only`; no primeiro ciclo, 37 itens de anime gravados e confirmados e 1 já presente. Nos ciclos seguintes, a cada 2 min por 55 min, nenhuma falha e nenhum reenvio. `doctor` sem falhas, 44 itens sincronizados, 1 retido (`missing_episode`), 8,4 MiB de memória, nenhum reinício e nenhuma porta aberta.
 
 Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento, integridade, Nuvio (quatro perfis, histórico completo) e SIMKL sem falhas.
@@ -137,7 +139,7 @@ A revisão do código achou e corrigiu um defeito: um backfill acima de `SYNC_MA
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Atualizar a VPS para a `v0.1.0-rc.4` ([passos](docs/operations.md#atualizar)).
+1. Decidir se os alertas pelo Telegram serão ligados ([passos](docs/operations.md)).
 2. Concluir os [testes em produção](docs/production-validation.md).
 3. Criar o bot do Telegram ([passos](docs/operations.md#receber-avisos-no-telegram)) e testar o [scrobble](docs/scrobble.md) em cada aparelho.
 
