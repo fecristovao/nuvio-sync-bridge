@@ -46,7 +46,7 @@ SIMKL_CLIENT_ID=
 2. Descubra os identificadores e autorize o SIMKL:
 
 ```sh
-b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.3 "$@"; }
+b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.4 "$@"; }
 b profiles
 b simkl-login
 ```
@@ -80,6 +80,10 @@ Para gravar de verdade, siga a [validação real](docs/live-validation.md). Para
 | `SYNC_INTERVAL` | `5m` | Intervalo entre verificações, de `1m` a `24h` |
 | `SYNC_MAX_WRITES` | `200` | Máximo de itens tratados por ciclo |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error` |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | [Aviso no Telegram](docs/operations.md#receber-avisos-no-telegram) quando a sincronização falha |
+| `ALERT_URL` | | O mesmo aviso no Discord ou ntfy, em vez do Telegram |
+| `ALERT_AFTER` | `1h` | Tempo sem sincronizar até avisar, de `5m` a `24h` |
+| `SCROBBLE_ADDR`, `SCROBBLE_SECRET` | | [Receber play, pausa e fim](docs/scrobble.md) do Nuvio. Experimental, desligado se vazio |
 | `PANEL_ADDR`, `PANEL_PASSWORD` | | [Painel](docs/panel.md) somente leitura, desligado se vazio |
 
 Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso com Docker secrets.
@@ -100,6 +104,10 @@ Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso
 | `sync --backfill [filtros]` | Simula o envio de parte do [histórico antigo](docs/operations.md#enviar-parte-do-histórico-antigo) | Não |
 | `sync --backfill FILTROS --apply --expect N` | Envia exatamente o que a simulação mostrou | **Sim** |
 | `sync --apply [--only CHAVE]` | Executa um ciclo, ou envia um único item | **Sim** |
+| `backup > arquivo.db` | Copia o banco com o worker em execução. A cópia contém credenciais | Não |
+| `alert-test` | Envia um aviso de teste | Não |
+| `addon --url URL` | Mostra o endereço do addon de cada vínculo | Não |
+| `telegram-chat` | Mostra o `TELEGRAM_CHAT_ID` da sua conversa com o bot | Não |
 | `run` | Roda continuamente; é o padrão da imagem | Conforme `SYNC_MODE` |
 
 ## Segurança
@@ -116,6 +124,7 @@ Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso
 | Instalar no Dokploy | [deployment.md](docs/deployment.md) |
 | Adicionar perfis, atualizar, fazer backup | [operations.md](docs/operations.md) |
 | Validar o suporte a anime | [anime-validation.md](docs/anime-validation.md) |
+| Testar o scrobble | [scrobble.md](docs/scrobble.md) |
 | Resolver um problema | [troubleshooting.md](docs/troubleshooting.md) |
 | Entender as decisões e as APIs | [ADRs](docs/adr/README.md), [contratos](docs/api-contracts.md) |
 | Ver o que vem depois | [ROADMAP.md](docs/ROADMAP.md) |

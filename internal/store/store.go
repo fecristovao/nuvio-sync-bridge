@@ -192,6 +192,26 @@ func (s *Store) Check(ctx context.Context) error {
 	return nil
 }
 
+// Backup writes a consistent copy to a new file while others use the database,
+// and checks it before returning.
+func (s *Store) Backup(ctx context.Context, path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // VACUUM INTO accepts an empty file
+	if err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?mode=ro")
+	if err != nil {
+		return err
+	}
+	return errors.Join((&Store{db: db}).Check(ctx), db.Close())
+}
+
 // prune drops data that no longer affects any decision. SQLite reuses the
 // freed pages, so the file stops growing. Synced and baseline items, current or
 // withdrawn, are never dropped: they prevent repeated or unwanted writes.

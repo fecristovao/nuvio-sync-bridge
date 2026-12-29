@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fecristovao/nuvio-sync-bridge/internal/addon"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/logging"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/panel"
 )
@@ -59,10 +60,19 @@ type Config struct {
 	LogLevel            slog.Level
 	PanelAddr           string // empty: no panel
 	PanelPassword       string
+	AlertURL            string // empty: no webhook alerts. A credential
+	TelegramURL         string
+	TelegramToken       string // empty: no Telegram alerts
+	TelegramChat        string
+	AlertAfter          time.Duration
+	ScrobbleAddr        string // empty: playback events are not received
+	ScrobbleSecret      string
 }
 
 var (
 	uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	botRE  = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
+	chatRE = regexp.MustCompile(`^-?[0-9]+$`)
 	nameRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 )
 
@@ -96,9 +106,15 @@ func Load(getenv func(string) string) (*Config, error) {
 		DataDir:             get("DATA_DIR", "/data"),
 		PanelAddr:           get("PANEL_ADDR", ""),
 		PanelPassword:       get("PANEL_PASSWORD", ""),
+		AlertURL:            get("ALERT_URL", ""),
+		TelegramURL:         strings.TrimRight(get("TELEGRAM_BASE_URL", "https://api.telegram.org"), "/"),
+		TelegramToken:       get("TELEGRAM_BOT_TOKEN", ""),
+		TelegramChat:        get("TELEGRAM_CHAT_ID", ""),
+		ScrobbleAddr:        get("SCROBBLE_ADDR", ""),
+		ScrobbleSecret:      get("SCROBBLE_SECRET", ""),
 	}
 
-	for name, raw := range map[string]string{"NUVIO_BASE_URL": c.NuvioBaseURL, "SIMKL_BASE_URL": c.SimklBaseURL} {
+	for name, raw := range map[string]string{"NUVIO_BASE_URL": c.NuvioBaseURL, "SIMKL_BASE_URL": c.SimklBaseURL, "TELEGRAM_BASE_URL": c.TelegramURL} {
 		if err := checkURL(raw); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", name, err))
 		}
@@ -122,12 +138,40 @@ func Load(getenv func(string) string) (*Config, error) {
 	if c.LogLevel, err = logging.ParseLevel(get("LOG_LEVEL", "info")); err != nil {
 		errs = append(errs, errors.New("LOG_LEVEL deve ser debug, info, warn ou error"))
 	}
+	if c.AlertAfter, err = time.ParseDuration(get("ALERT_AFTER", "1h")); err != nil || c.AlertAfter < 5*time.Minute || c.AlertAfter > 24*time.Hour {
+		errs = append(errs, errors.New("ALERT_AFTER deve estar entre 5m e 24h"))
+	}
+	if c.AlertURL != "" {
+		if err := checkURL(c.AlertURL); err != nil {
+			errs = append(errs, fmt.Errorf("ALERT_URL: %w", err))
+		}
+	}
+	switch {
+	case c.TelegramToken != "" && c.AlertURL != "":
+		errs = append(errs, errors.New("use ALERT_URL ou TELEGRAM_BOT_TOKEN, não os dois"))
+	case c.TelegramToken != "" && !botRE.MatchString(c.TelegramToken):
+		errs = append(errs, errors.New("TELEGRAM_BOT_TOKEN inválido: copie o que o BotFather enviou"))
+	case c.TelegramChat != "" && c.TelegramToken == "":
+		errs = append(errs, errors.New("TELEGRAM_CHAT_ID exige TELEGRAM_BOT_TOKEN"))
+	case c.TelegramChat != "" && !chatRE.MatchString(c.TelegramChat):
+		errs = append(errs, errors.New("TELEGRAM_CHAT_ID deve ser o número mostrado por telegram-chat"))
+	}
 	if c.PanelAddr != "" {
 		if _, port, err := net.SplitHostPort(c.PanelAddr); err != nil || port == "" {
 			errs = append(errs, errors.New("PANEL_ADDR deve ter o formato :8080"))
 		}
 		if err := panel.CheckPassword(c.PanelPassword); err != nil {
 			errs = append(errs, fmt.Errorf("PANEL_PASSWORD: %w", err))
+		}
+	}
+	if c.ScrobbleAddr != "" {
+		if _, port, err := net.SplitHostPort(c.ScrobbleAddr); err != nil || port == "" || c.ScrobbleAddr == c.PanelAddr {
+			errs = append(errs, errors.New("SCROBBLE_ADDR deve ter o formato :8081 e ser diferente de PANEL_ADDR"))
+		}
+	}
+	if c.ScrobbleAddr != "" || c.ScrobbleSecret != "" {
+		if err := addon.CheckSecret(c.ScrobbleSecret); err != nil {
+			errs = append(errs, fmt.Errorf("SCROBBLE_SECRET: %w", err))
 		}
 	}
 	if raw := get("BRIDGE_BINDINGS", ""); raw != "" {

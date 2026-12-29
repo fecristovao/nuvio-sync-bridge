@@ -60,7 +60,34 @@ O UUID muda e o vínculo para. Atualize `BRIDGE_BINDINGS` e crie a baseline como
 ## Reautorizar o SIMKL
 `b simkl-login` com a mesma conta. Baseline e estado são preservados. A autorização expira após 180 dias sem uso.
 
-## Backup
+## Receber avisos no Telegram
+A partir da `v0.1.0-rc.4`.
+
+1. No Telegram, abra o [@BotFather](https://t.me/BotFather), envie `/newbot` e siga as perguntas. Ele responde com o token do bot.
+2. Preencha `TELEGRAM_BOT_TOKEN` com esse token e faça o deploy. Trate-o como senha.
+3. Envie qualquer mensagem para o seu bot.
+4. Rode `b telegram-chat`, preencha `TELEGRAM_CHAT_ID` com o número mostrado e faça o deploy de novo.
+5. Rode `b alert-test`. A mensagem deve chegar no Telegram.
+
+O aviso sai uma vez, quando um vínculo passa `ALERT_AFTER` sem sincronizar, e outra quando ele volta. Se o contêiner inteiro parar, não há aviso. O bot só envia: não aceita comandos.
+
+Para usar Discord ou ntfy, preencha `ALERT_URL` no lugar das variáveis do Telegram. Quem conhece esse endereço pode usá-lo.
+
+## Backup com o worker em execução
+A partir da `v0.1.0-rc.4`. O arquivo contém tokens e histórico: guarde-o cifrado ou em local restrito.
+
+```sh
+umask 077
+b backup > "bridge-$(date +%F).db" && ls -l bridge-*.db
+```
+
+Só use o arquivo se o comando terminar sem erro. A função `b` não pode ter `-t`, que corromperia a cópia. Para restaurar, use este comando no lugar do `tar` em [Restauração](#restauração):
+
+```sh
+docker run --rm -v nuvio-sync-bridge-restore:/data -v "$PWD/ARQUIVO.db:/in.db:ro" alpine sh -c 'cp /in.db /data/bridge.db && chown -R 65532:65532 /data && chmod 700 /data && chmod 600 /data/bridge.db'
+```
+
+## Backup com o serviço parado
 O arquivo contém tokens e histórico: guarde-o cifrado ou em local restrito. Pare o serviço no Dokploy e, na VPS:
 
 ```sh

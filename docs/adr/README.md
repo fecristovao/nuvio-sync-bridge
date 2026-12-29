@@ -17,3 +17,5 @@ Use ADRs curtos, numerados e versionados. Estados: Proposto, Aceito, Rejeitado, 
 | [0011](0011-admin-panel.md) | Painel administrativo somente leitura | Aceito |
 | [0012](0012-dynamic-bindings.md) | Vínculos gerenciados pela CLI | Aceito |
 | [0013](0013-reverse-sync.md) | Não sincronizar do SIMKL para o Nuvio por enquanto | Aceito |
+| [0014](0014-alerts.md) | Avisos de falha por mensagem | Aceito |
+| [0015](0015-addon-scrobble.md) | Scrobble por eventos de addon do Nuvio | Aceito (etapa 1) |
