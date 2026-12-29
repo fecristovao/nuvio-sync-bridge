@@ -83,7 +83,7 @@ Para gravar de verdade, siga a [validação real](docs/live-validation.md). Para
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | [Aviso no Telegram](docs/operations.md#receber-avisos-no-telegram) quando a sincronização falha |
 | `ALERT_URL` | | O mesmo aviso no Discord ou ntfy, em vez do Telegram |
 | `ALERT_AFTER` | `1h` | Tempo sem sincronizar até avisar, de `5m` a `24h` |
-| `SCROBBLE_ADDR`, `SCROBBLE_SECRET` | | [Receber play, pausa e fim](docs/scrobble.md) do Nuvio. Experimental, desligado se vazio |
+| `SCROBBLE_ADDR`, `SCROBBLE_SECRET` | | [Receber play, pausa e fim](docs/scrobble.md) do Nuvio. Só registra no log. Testado no PC (`0.1.45-beta`) e na TV (`1.2.0-beta.11`; a `1.1.1` não envia). Desligado se vazio |
 | `PANEL_ADDR`, `PANEL_PASSWORD` | | [Painel](docs/panel.md) somente leitura, desligado se vazio |
 
 Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso com Docker secrets.

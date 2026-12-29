@@ -15,7 +15,7 @@ SOURCE_VERIFIED em NuvioTV `9d4714d` e NuvioMobile `84ce1e4`, que inclui o deskt
 
 Documentação do SIMKL: `/scrobble/start`, `/pause` e `/stop`; uma chamada por ação, nunca periódica; trava de 20 s por usuário (`400 RATE_LIMIT`); `stop` com 80% ou mais marca como assistido, limite ajustável por `min_progress`.
 
-UNVERIFIED: se a versão instalada em cada aparelho já envia esses eventos.
+LIVE_VERIFIED em 2026-12-29: NuvioDesktop `0.1.45-beta` e NuvioTV `1.2.0-beta.11` enviam os eventos; NuvioTV `1.1.1` não ([detalhes](../scrobble.md#aparelhos-testados)). UNVERIFIED: celular, anime e fim natural do vídeo.
 
 ## Restrições e critérios
 Um perfil não pode alimentar a conta de outro. O histórico atual não pode regredir nem duplicar.

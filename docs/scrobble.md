@@ -25,6 +25,18 @@ docker logs --since 10m "$BRIDGE" 2>&1 | grep reprodução
 
 Cada linha traz o vínculo, a ação, o ID, a porcentagem e o aparelho, como ele se identifica. Se nada aparecer, o aplicativo daquele aparelho ainda não envia os avisos, ou o addon não foi sincronizado com ele.
 
+## Aparelhos testados
+Eventos reais recebidos pela `v0.1.0-rc.4` em produção, em 2026-12-29:
+
+| Aplicativo | Resultado |
+|---|---|
+| NuvioDesktop `0.1.45-beta`, filme | Play, pausa, busca e stop recebidos, com a posição |
+| NuvioTV `1.2.0-beta.11`, episódio | Play, pausa, busca e stop recebidos; ID no formato `tt…:temporada:episódio` |
+| NuvioTV `1.1.1` | Nada recebido. O código dessa versão não tem o envio, que entrou na `1.2.0-beta.2` |
+| Celular | Não testado |
+
+Avançar ou voltar repete a última ação com a nova posição. Houve avisos com menos de 2 s entre si. Player externo na TV: pelo código, só avisa o fim.
+
 ## Cuidados
 - O endereço do addon é uma senha: quem o tiver pode enviar avisos falsos. Trocar `SCROBBLE_SECRET` cancela todos os endereços.
 - O log de acesso do Traefik, se estiver ligado, guarda esse endereço.
