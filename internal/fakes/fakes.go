@@ -41,6 +41,12 @@ func Ep(id string, s, e int, at time.Time) Row {
 	return Row{Profile: 1, ID: id, Type: "series", Season: &s, Episode: &e, WatchedAt: at.UnixMilli()}
 }
 
+// Profile is a Nuvio profile.
+type Profile struct {
+	ID    string
+	Index int
+}
+
 // Nuvio is a fake Nuvio backend.
 type Nuvio struct {
 	*httptest.Server
@@ -49,7 +55,9 @@ type Nuvio struct {
 	cursor     int64
 	generation int
 	Calls      map[string]int
-	// Hook may answer a request itself by returning true.
+	Profiles   []Profile
+	// Hook may answer a request itself by returning true. It runs with the
+	// server locked, so it may change Profiles, or call Drop.
 	Hook func(w http.ResponseWriter, r *http.Request) bool
 	// MaxRows caps pages like PostgREST does.
 	MaxRows int
@@ -57,7 +65,7 @@ type Nuvio struct {
 
 // NewNuvio starts the server.
 func NewNuvio() *Nuvio {
-	n := &Nuvio{Calls: map[string]int{}, MaxRows: 1000}
+	n := &Nuvio{Calls: map[string]int{}, MaxRows: 1000, Profiles: []Profile{{ProfileA, 1}, {ProfileB, 2}}}
 	n.Server = httptest.NewServer(http.HandlerFunc(n.serve))
 	return n
 }
@@ -74,6 +82,18 @@ func (n *Nuvio) Add(rows ...Row) {
 func (n *Nuvio) Remove(id string) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	n.Drop(id)
+}
+
+// ClearHook removes the hook even if a dropped request is still being served.
+func (n *Nuvio) ClearHook() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.Hook = nil
+}
+
+// Drop is Remove for use inside Hook.
+func (n *Nuvio) Drop(id string) {
 	var keep []Row
 	for _, r := range n.rows {
 		if r.ID != id {
@@ -137,10 +157,11 @@ func (n *Nuvio) serve(w http.ResponseWriter, r *http.Request) {
 	profile, _ := in["p_profile_id"].(float64)
 	switch name {
 	case "sync_pull_profiles":
-		reply(w, 200, []map[string]any{
-			{"id": ProfileA, "user_id": Account, "profile_index": 1, "name": "A"},
-			{"id": ProfileB, "user_id": Account, "profile_index": 2, "name": "B"},
-		})
+		out := []map[string]any{}
+		for _, p := range n.Profiles {
+			out = append(out, map[string]any{"id": p.ID, "user_id": Account, "profile_index": p.Index, "name": "P"})
+		}
+		reply(w, 200, out)
 	case "sync_get_watched_items_delta_cursor":
 		reply(w, 200, n.cursor)
 	case "sync_pull_watched_items":
@@ -169,6 +190,7 @@ type Show struct {
 	SimklID  int64
 	Catalog  string // movies, tv, anime
 	TMDB     string
+	IMDB     string
 	Episodes map[[2]int]*[2]int // SIMKL number to TMDB number
 }
 
@@ -200,6 +222,13 @@ func NewSimkl(account int64) *Simkl {
 		Access: "simkl_at_0", Refresh: "simkl_rt_0", Scope: "media:read media:write"}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	return s
+}
+
+// ClearHook removes the hook even if a dropped request is still being served.
+func (s *Simkl) ClearHook() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Hook = nil
 }
 
 // Series builds a show with one season whose TMDB numbers match.
@@ -302,7 +331,7 @@ func (s *Simkl) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(w, 200, out)
 	case strings.HasPrefix(r.URL.Path, "/tv/"):
-		reply(w, 200, map[string]any{"ids": map[string]any{"simkl": 1, "tmdb": s.byID(r.URL.Path[len("/tv/"):]).TMDB}})
+		reply(w, 200, map[string]any{"ids": map[string]any{"simkl": 1, "tmdb": s.byID(r.URL.Path[len("/tv/"):]).TMDB, "imdb": s.byID(r.URL.Path[len("/tv/"):]).IMDB}})
 	case r.URL.Path == "/sync/watched":
 		reply(w, 200, s.lookup(list))
 	case r.URL.Path == "/sync/history":

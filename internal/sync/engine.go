@@ -16,6 +16,7 @@ import (
 	"github.com/fecristovao/nuvio-sync-bridge/internal/config"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/domain"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/httpx"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/logging"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/mapping"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/nuvio"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/simkl"
@@ -31,13 +32,15 @@ var (
 	ErrPreviewOnly     = errors.New("sync: SYNC_MODE=preview não permite escrita")
 	ErrItemNotFound    = errors.New("sync: item não encontrado ou já sincronizado")
 	errLeaseLost       = errors.New("sync: lease perdido; escrita cancelada")
+	// errHistoryMoved: something was marked or unmarked since the snapshot.
+	errHistoryMoved = errors.New("sync: o histórico mudou antes da escrita")
 )
 
 const (
 	leaseTTL      = 2 * time.Minute
 	fullRefresh   = 24 * time.Hour // re-read everything even if the cursor did not move
 	writeBatch    = 50
-	maxRejected   = 3 // refusals per cycle before suspecting the request itself
+	maxRejected   = 3 // refusals, or broken titles, per cycle before suspecting the contract
 	writeDeadline = 90 * time.Second
 	// newTitles bounds /redirect lookups per cycle, which SIMKL forbids in bulk.
 	newTitles = 20
@@ -59,7 +62,7 @@ type Source interface {
 type Destination interface {
 	VerifyAccount(ctx context.Context) error
 	Resolve(ctx context.Context, ref domain.TitleRef) (domain.Title, error)
-	ShowTMDB(ctx context.Context, simklID int64) (string, error)
+	ShowID(ctx context.Context, simklID int64, provider string) (string, error)
 	Episodes(ctx context.Context, simklID int64) (map[simkl.EpisodeRef]*simkl.EpisodeRef, error)
 	Watched(ctx context.Context, titles []simkl.Lookup) ([]simkl.WatchState, error)
 	AddHistory(ctx context.Context, ws []simkl.Watch) error
@@ -74,6 +77,7 @@ type Store interface {
 	SaveHolds(ctx context.Context, binding string, holds []store.Hold) error
 	LoadTitle(ctx context.Context, r domain.TitleRef) (domain.Title, bool, error)
 	SaveTitle(ctx context.Context, r domain.TitleRef, t domain.Title, expires time.Time) error
+	SaveActivity(ctx context.Context, binding string, a store.Activity) error
 	AcquireLease(ctx context.Context, name, owner string, ttl time.Duration) (bool, error)
 	ReleaseLease(ctx context.Context, name, owner string) error
 }
@@ -118,8 +122,30 @@ type Report struct {
 	Held           map[domain.Reason]int
 }
 
-// Cycle runs one pass.
+// Cycle runs one pass and records how it went.
 func (e *Engine) Cycle(ctx context.Context, opt Options) (*Report, error) {
+	var act store.Activity
+	rep, err := e.cycle(ctx, opt, &act)
+	for _, notARun := range []error{ErrPreviewOnly, ErrBusy, ErrItemNotFound, context.Canceled} {
+		if errors.Is(err, notARun) {
+			return rep, err
+		}
+	}
+	switch {
+	case err != nil:
+		act.FailureAt, act.Failure = e.Now(), logging.Scrub(err.Error())
+	case opt.Apply:
+		act.Success = e.Now()
+	}
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if saveErr := e.Store.SaveActivity(saveCtx, e.Binding.ID(), act); saveErr != nil {
+		e.Log.Warn("situação do ciclo não registrada", "error", saveErr)
+	}
+	return rep, err
+}
+
+func (e *Engine) cycle(ctx context.Context, opt Options, act *store.Activity) (*Report, error) {
 	if opt.Apply && e.Mode == config.Preview {
 		return nil, ErrPreviewOnly
 	}
@@ -130,44 +156,76 @@ func (e *Engine) Cycle(ctx context.Context, opt Options) (*Report, error) {
 		}
 		defer release()
 	}
-	if err := e.Source.VerifyProfile(ctx, e.Binding.NuvioAccountID, e.Binding.NuvioProfileIndex, e.Binding.NuvioProfileUUID); err != nil {
+	if err := e.verifySource(ctx); err != nil {
 		return nil, err
 	}
-	if opt.Loop && !opt.Apply {
-		same, err := e.sameAsLastPreview(ctx)
-		if err != nil || same {
-			return &Report{Unchanged: same}, err
+	loopedPreview := opt.Loop && !opt.Apply
+	var seen store.Binding
+	if loopedPreview {
+		var same bool
+		var err error
+		if seen, same, err = e.sameAsLastPreview(ctx); err != nil {
+			return nil, err
+		}
+		if same {
+			act.NuvioOK = e.Now()
+			return &Report{Unchanged: true}, nil
 		}
 	}
-	items, err := e.candidates(ctx, opt)
+	items, cursor, err := e.candidates(ctx, opt)
 	if err != nil {
 		return nil, err
 	}
+	act.NuvioOK = e.Now()
 	rep := &Report{Candidates: len(items), Held: map[domain.Reason]int{}}
 	if len(items) == 0 {
 		if opt.Only != "" {
 			return nil, ErrItemNotFound
 		}
 		rep.Unchanged = true
+		if loopedPreview {
+			e.previewed = seen
+		}
 		return rep, nil
 	}
-	p := &pass{Engine: e, opt: opt, rep: rep}
-	return rep, p.run(ctx, items)
+	p := &pass{Engine: e, opt: opt, rep: rep, act: act, cursor: cursor}
+	if err := p.run(ctx, items); err != nil {
+		return rep, err
+	}
+	// Remembered only now: a failed or incomplete preview must run again.
+	if loopedPreview && p.lookupsLeft == 0 {
+		e.previewed = seen
+	}
+	return rep, nil
+}
+
+func (e *Engine) verifySource(ctx context.Context) error {
+	return e.Source.VerifyProfile(ctx, e.Binding.NuvioAccountID, e.Binding.NuvioProfileIndex, e.Binding.NuvioProfileUUID)
+}
+
+// readHistory reads by index, so the profile behind that index is verified
+// again before anyone uses the result.
+func (e *Engine) readHistory(ctx context.Context) (*nuvio.Snapshot, error) {
+	snap, err := e.Source.History(ctx, e.Binding.NuvioProfileIndex)
+	if err != nil {
+		return nil, err
+	}
+	return snap, e.verifySource(ctx)
 }
 
 // sameAsLastPreview keeps a looped preview from polling SIMKL, which its rules
-// forbid. A backend without a cursor is previewed at most once an hour.
-func (e *Engine) sameAsLastPreview(ctx context.Context) (bool, error) {
+// forbid. A backend without a cursor is previewed at most once an hour. The
+// returned mark is for the caller to keep once the preview succeeds.
+func (e *Engine) sameAsLastPreview(ctx context.Context) (store.Binding, bool, error) {
 	cur, err := e.Source.HistoryCursor(ctx, e.Binding.NuvioProfileIndex)
 	if err != nil {
-		return false, err
+		return store.Binding{}, false, err
 	}
 	last, age := e.previewed, e.Now().Sub(e.previewed.SnapshotAt)
 	if cur.Valid == last.CursorValid && cur.Value == last.Cursor && (age < time.Hour || (cur.Valid && age < fullRefresh)) {
-		return true, nil
+		return last, true, nil
 	}
-	e.previewed = store.Binding{Cursor: cur.Value, CursorValid: cur.Valid, SnapshotAt: e.Now()}
-	return false, nil
+	return store.Binding{Cursor: cur.Value, CursorValid: cur.Valid, SnapshotAt: e.Now()}, false, nil
 }
 
 // CreateBaseline marks the current history as old, so that only later items
@@ -185,11 +243,14 @@ func (e *Engine) CreateBaseline(ctx context.Context, replace bool) (int, error) 
 	if b.HasBaseline && !replace {
 		return 0, ErrBaselineExists
 	}
-	if err := e.Source.VerifyProfile(ctx, e.Binding.NuvioAccountID, e.Binding.NuvioProfileIndex, e.Binding.NuvioProfileUUID); err != nil {
+	if err := e.verifySource(ctx); err != nil {
 		return 0, err
 	}
-	snap, err := e.Source.History(ctx, e.Binding.NuvioProfileIndex)
+	snap, err := e.readHistory(ctx)
 	if err != nil {
+		return 0, err
+	}
+	if err := e.keepLease(ctx); err != nil {
 		return 0, err
 	}
 	return len(snap.Items), e.Store.SaveSnapshot(ctx, e.Binding.ID(), snap.Items, snap.Cursor.Value, snap.Cursor.Valid, true)
@@ -226,15 +287,17 @@ func (e *Engine) keepLease(ctx context.Context) error {
 	return nil
 }
 
-// candidates returns the items this cycle should consider, newest first.
-func (e *Engine) candidates(ctx context.Context, opt Options) ([]store.Item, error) {
+// candidates returns the items this cycle should consider, newest first, and
+// the history cursor they were read at.
+func (e *Engine) candidates(ctx context.Context, opt Options) ([]store.Item, nuvio.Cursor, error) {
+	var at nuvio.Cursor
 	id, profile := e.Binding.ID(), e.Binding.NuvioProfileIndex
 	b, err := e.Store.LoadBinding(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, at, err
 	}
 	if e.Mode == config.FutureOnly && !b.HasBaseline {
-		return nil, ErrBaselineMissing
+		return nil, at, ErrBaselineMissing
 	}
 
 	var known map[string]store.Item
@@ -243,42 +306,39 @@ func (e *Engine) candidates(ctx context.Context, opt Options) ([]store.Item, err
 		if b.CursorValid && e.Now().Sub(b.SnapshotAt) < fullRefresh {
 			cur, err := e.Source.HistoryCursor(ctx, profile)
 			if err != nil {
-				return nil, err
+				return nil, at, err
 			}
-			fresh = cur.Valid && cur.Value == b.Cursor
+			fresh, at = cur.Valid && cur.Value == b.Cursor, cur
 		}
 		if !fresh {
-			snap, err := e.Source.History(ctx, profile)
+			snap, err := e.readHistory(ctx)
 			if err != nil {
-				return nil, err
+				return nil, at, err
 			}
 			if err := e.keepLease(ctx); err != nil {
-				return nil, err
+				return nil, at, err
 			}
 			if err := e.Store.SaveSnapshot(ctx, id, snap.Items, snap.Cursor.Value, snap.Cursor.Valid, false); err != nil {
-				return nil, err
+				return nil, at, err
 			}
+			at = snap.Cursor
 		}
 		if known, err = e.Store.Items(ctx, id); err != nil {
-			return nil, err
+			return nil, at, err
 		}
 	} else {
 		// A dry run merges in memory and leaves the saved state alone.
-		snap, err := e.Source.History(ctx, profile)
+		snap, err := e.readHistory(ctx)
 		if err != nil {
-			return nil, err
+			return nil, at, err
 		}
 		saved, err := e.Store.Items(ctx, id)
 		if err != nil {
-			return nil, err
+			return nil, at, err
 		}
 		known = make(map[string]store.Item, len(snap.Items))
 		for _, w := range snap.Items {
-			it := store.Item{WatchedItem: w, State: store.Pending}
-			if old, ok := saved[w.Key()]; ok && old.State != store.Withdrawn {
-				it.State = old.State
-			}
-			known[w.Key()] = it
+			known[w.Key()] = store.Item{WatchedItem: w, State: saved[w.Key()].StateWhenSeen(w)}
 		}
 	}
 
@@ -302,7 +362,7 @@ func (e *Engine) candidates(ctx context.Context, opt Options) ([]store.Item, err
 		}
 		return out[i].Key() < out[j].Key()
 	})
-	return out, nil
+	return out, at, nil
 }
 
 // pass is the working state of one cycle.
@@ -311,8 +371,12 @@ type pass struct {
 	opt   Options
 	rep   *Report
 	holds []store.Hold
+	act   *store.Activity
 
-	rejected int
+	cursor      nuvio.Cursor // history position the items came from
+	rejected    int
+	broken      int
+	lookupsLeft int // titles left unresolved by the per-cycle limit
 }
 
 type entry struct {
@@ -378,9 +442,45 @@ func (p *pass) process(ctx context.Context, items []store.Item) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := p.write(ctx, missing[start:min(start+writeBatch, len(missing))]); err != nil {
+		err := p.write(ctx, missing[start:min(start+writeBatch, len(missing))])
+		if errors.Is(err, errHistoryMoved) {
+			// Not a failure: the next cycle reads the new history first.
+			p.rep.Deferred += len(missing) - start
+			return nil
+		}
+		if err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// titleFault reports whether err concerns one title rather than the service, so
+// that the title can be held and the rest go on. Several in one cycle look like
+// a contract change instead, and stop it.
+func (p *pass) titleFault(err error) bool {
+	if !httpx.IsKind(err, httpx.Invalid) && !httpx.IsKind(err, httpx.Contract) {
+		return false
+	}
+	p.broken++
+	return p.broken < maxRejected
+}
+
+// confirmSource is the last look at Nuvio before a write: same profile, and
+// nothing marked or unmarked since the items were read.
+func (p *pass) confirmSource(ctx context.Context) error {
+	if err := p.verifySource(ctx); err != nil {
+		return err
+	}
+	if !p.cursor.Valid {
+		return nil
+	}
+	cur, err := p.Source.HistoryCursor(ctx, p.Binding.NuvioProfileIndex)
+	if err != nil {
+		return err
+	}
+	if cur != p.cursor {
+		return errHistoryMoved
 	}
 	return nil
 }
@@ -401,7 +501,11 @@ func (p *pass) resolve(ctx context.Context, entries []*entry) ([]*entry, error) 
 			}
 			if !done && lookups < newTitles {
 				lookups++
-				if title, err = p.lookup(ctx, ref); err != nil {
+				title, err = p.lookup(ctx, ref)
+				if err != nil && p.titleFault(err) {
+					title, err = domain.Title{Catalog: brokenTitle}, nil // not cached
+				}
+				if err != nil {
 					return nil, err
 				}
 				done = true
@@ -410,6 +514,7 @@ func (p *pass) resolve(ctx context.Context, entries []*entry) ([]*entry, error) 
 				titles[ref] = title
 			} else {
 				deferred[ref] = true
+				p.lookupsLeft++
 			}
 		}
 		if !done {
@@ -428,6 +533,8 @@ func (p *pass) resolve(ctx context.Context, entries []*entry) ([]*entry, error) 
 			p.hold(en.item, domain.ReasonTitleUnresolved, catalogRetry)
 		case "anime":
 			p.hold(en.item, domain.ReasonAnime, staticRetry)
+		case brokenTitle:
+			p.hold(en.item, domain.ReasonCatalogError, catalogRetry)
 		case idMismatch:
 			p.hold(en.item, domain.ReasonIDMismatch, staticRetry)
 		default:
@@ -437,21 +544,27 @@ func (p *pass) resolve(ctx context.Context, entries []*entry) ([]*entry, error) 
 	return out, nil
 }
 
-// idMismatch is a cached verdict: SIMKL answered with a show whose own TMDB ID
-// is another one, as happens when TMDB splits a revival into a separate show.
-const idMismatch = "id_mismatch"
+const (
+	// idMismatch is a cached verdict: SIMKL answered with a show whose own ID is
+	// another one, as happens when TMDB splits a revival into a separate show.
+	idMismatch = "id_mismatch"
+	// brokenTitle marks a title whose lookup failed in this cycle.
+	brokenTitle = "broken"
+)
 
 func (p *pass) lookup(ctx context.Context, ref domain.TitleRef) (domain.Title, error) {
 	title, err := p.Dest.Resolve(ctx, ref)
 	if err != nil {
 		return title, err
 	}
-	if ref.Provider == "tmdb" && title.Catalog == "tv" {
-		main, err := p.Dest.ShowTMDB(ctx, title.SimklID)
+	if title.Catalog == "tv" && (ref.Provider == "tmdb" || ref.Provider == "imdb") {
+		own, err := p.Dest.ShowID(ctx, title.SimklID, ref.Provider)
 		if err != nil {
 			return title, err
 		}
-		if main != ref.ID {
+		// Episode numbers are compared with TMDB's, so there a missing ID is not
+		// enough. TVDB is left out: SIMKL may give a slug instead of the number.
+		if own != ref.ID && (own != "" || ref.Provider == "tmdb") {
 			title.Catalog = idMismatch
 		}
 	}
@@ -463,8 +576,9 @@ func (p *pass) lookup(ctx context.Context, ref domain.TitleRef) (domain.Title, e
 	return title, p.Store.SaveTitle(ctx, ref, title, p.Now().Add(ttl))
 }
 
-// checkEpisodes keeps episodes that exist at SIMKL under the same number, and
-// whose TMDB number, when known, is also the same.
+// checkEpisodes keeps episodes that exist at SIMKL and have the same number at
+// TMDB. Nuvio does not say whose numbering it stored, so agreement between the
+// two catalogs is the only evidence available.
 func (p *pass) checkEpisodes(ctx context.Context, entries []*entry) ([]*entry, error) {
 	catalogs := map[int64]map[simkl.EpisodeRef]*simkl.EpisodeRef{}
 	var out []*entry
@@ -481,17 +595,25 @@ func (p *pass) checkEpisodes(ctx context.Context, entries []*entry) ([]*entry, e
 				}
 			}
 			var err error
-			if cat, err = p.Dest.Episodes(ctx, en.title.SimklID); err != nil {
+			cat, err = p.Dest.Episodes(ctx, en.title.SimklID)
+			if err != nil && !p.titleFault(err) {
 				return nil, err
+			}
+			if err != nil {
+				cat = nil
 			}
 			catalogs[en.title.SimklID] = cat
 		}
 		ref := simkl.EpisodeRef{Season: en.target.Season, Episode: en.target.Episode}
 		tmdb, exists := cat[ref]
 		switch {
+		case cat == nil:
+			p.hold(en.item, domain.ReasonCatalogError, catalogRetry)
 		case !exists:
 			p.hold(en.item, domain.ReasonEpisodeUnknown, catalogRetry)
-		case tmdb != nil && *tmdb != ref:
+		case tmdb == nil:
+			p.hold(en.item, domain.ReasonNumberingUnverified, catalogRetry)
+		case *tmdb != ref:
 			p.hold(en.item, domain.ReasonNumberingDiverges, staticRetry)
 		default:
 			out = append(out, en)
@@ -524,6 +646,7 @@ func (p *pass) reconcile(ctx context.Context, entries []*entry, afterWrite bool)
 		}
 		states = append(states, got...)
 	}
+	p.act.SimklOK = p.Now()
 	var missing []*entry
 	var present []string
 	for _, en := range entries {
@@ -556,6 +679,9 @@ func (p *pass) reconcile(ctx context.Context, entries []*entry, afterWrite bool)
 
 // write sends one batch and believes only what SIMKL then reports.
 func (p *pass) write(ctx context.Context, batch []*entry) error {
+	if err := p.confirmSource(ctx); err != nil {
+		return err
+	}
 	if err := p.keepLease(ctx); err != nil {
 		return err
 	}
