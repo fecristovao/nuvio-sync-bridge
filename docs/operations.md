@@ -19,6 +19,27 @@ Em uma [stack existente](deployment.md#alternativa-dentro-de-uma-stack-existente
 
 O healthcheck do contêiner mede só se o worker está vivo; API fora do ar não o reinicia. Logs em JSON, no Dozzle ou no Dokploy, sem títulos nem credenciais. Erros e motivos: [troubleshooting.md](troubleshooting.md).
 
+## Enviar parte do histórico antigo
+Disponível depois da `v0.1.0-rc.2`. O que existia antes da baseline não é enviado sozinho. `--backfill` escolhe uma parte, sem mudar `SYNC_MODE`:
+
+```sh
+b sync --backfill                                         # simula tudo o que é antigo
+b sync --backfill --title tt0000001,tt0000002             # por título, com o ID do Nuvio
+b sync --backfill --type movie --since 2026-01-01 --until 2026-06-30
+```
+
+| Filtro | Uso |
+|---|---|
+| `--title` | Um ou mais IDs, separados por vírgula, como aparecem em `inspect-history` |
+| `--type` | `movie`, `series` ou `anime`. `anime` é só ID do Kitsu; anime com ID do IMDb conta como `series` |
+| `--since`, `--until` | Data em que foi assistido, em UTC. Os dois dias são incluídos |
+
+1. Simule. Se houver `adiados`, repita: cada execução identifica até 20 títulos novos.
+2. Confira a lista. Itens marcados em lote entram no SIMKL com a data da marcação, e **o worker não desfaz gravações**.
+3. Repita o comando com `--apply --expect N`, com o N da simulação. Se o plano tiver mudado, nada é gravado.
+
+Gravar exige ao menos um filtro e não funciona em `SYNC_MODE=preview`. Cada execução grava até `SYNC_MAX_WRITES` itens.
+
 ## Vincular outro perfil ou outra conta SIMKL
 Um perfil sem vínculo nunca é sincronizado. Cada perfil precisa de uma conta SIMKL diferente.
 

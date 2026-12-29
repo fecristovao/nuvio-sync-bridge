@@ -1,6 +1,6 @@
 # Status da implementação
 
-Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em produção: `v0.1.0-rc.1`.
+Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em produção: `v0.1.0-rc.2`.
 
 **Fase atual: 7.** O bridge está instalado na VPS e o suporte a anime está implementado, com leitura real aprovada e **uma** escrita real confirmada por releitura. A sincronização contínua está ativa na VPS. A Fase 6 segue aberta até concluir os testes de produção.
 
@@ -13,8 +13,11 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 6.4 Deploy | `v0.1.0-rc.1` [publicada](https://github.com/fecristovao/nuvio-sync-bridge/releases/tag/v0.1.0-rc.1) e instalada na VPS, [dentro da stack existente](docs/deployment.md#alternativa-dentro-de-uma-stack-existente). `doctor` sem falhas |
 | 6.5 Validação em produção | Em aberto: [testes](docs/production-validation.md). Baseline criada e `future-only` ativo; 6 itens novos sincronizados (5 filmes e 1 episódio) |
 | 7 Anime (Kitsu e IMDb) | Código e testes locais prontos. [Leitura real](docs/anime-validation.md) aprovada: os 403 itens já estavam no SIMKL. Um episódio gravado e confirmado; repetição recusada |
+| 8 Backfill seletivo | Código e testes locais prontos em `feat/selective-backfill`. Sem validação real nem publicação |
 
 ## Evidências da VPS
+Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. A volta para `future-only` ainda não foi confirmada.
+
 Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento, integridade, Nuvio (quatro perfis, histórico completo) e SIMKL sem falhas.
 
 | Simulação | Itens |
@@ -76,13 +79,16 @@ Também contra servidores simulados.
 | **Conta real**, só simulação: 44 itens novos | 6 já no SIMKL; 38 planejados, todos de anime com ID do IMDb; 0 retidos |
 | Volume criado pela imagem publicada `0.1.0-rc.1` → versão nova → `rc.1` → versão nova | Baseline preservada; cada item enviado uma vez; sem mudança no banco |
 
+## Testes da Fase 8, em 2026-12-29
+Contra servidores simulados: `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0 e build da imagem aprovados. Cobrem cada filtro e seus limites de data, plano diferente do confirmado, gravação sem filtro, em `preview` ou sem baseline, limite por execução e o worker seguindo sem enviar o que é antigo.
+
 ## Contratos
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Atualizar a VPS para a `v0.1.0-rc.2`, começando em `preview` ([operação](docs/operations.md#atualizar)).
-2. Concluir os [testes em produção](docs/production-validation.md).
-3. Histórico antigo: decidir depois.
+1. Na VPS, voltar para `future-only` e conferir os 37 itens de anime.
+2. Simular o [backfill seletivo](docs/operations.md#enviar-parte-do-histórico-antigo) com o histórico real e decidir o que enviar.
+3. Concluir os [testes em produção](docs/production-validation.md).
 
 ## Riscos e limitações
 - Ficam pendentes: especiais, filmes de anime e, com ID do IMDb, partes seguintes de animes divididos e a maior parte dos de numeração contínua. Reassistidas não são enviadas.
@@ -94,4 +100,4 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Atualizar a VPS em `preview`, conferir os 37 itens de anime planejados e, com autorização, voltar para `future-only`. Depois: [roadmap](docs/ROADMAP.md).
+Validar o backfill seletivo só em simulação. Depois: [roadmap](docs/ROADMAP.md); os itens 4 a 6 exigem ADR aprovado.
