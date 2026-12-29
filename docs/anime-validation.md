@@ -45,6 +45,6 @@ Atualize em `preview`, como em [operations.md](operations.md#atualizar). Em `fut
 
 | Etapa | Situação |
 |---|---|
-| A. Leitura | Aprovada em 2026-12-29: 403 itens, todos já no SIMKL; 0 planejados, 0 retidos ([evidências](api-contracts.md#validação-ao-vivo)). Falta conferir um anime dividido em partes |
-| B. Uma escrita | Pendente. Nenhum item antigo serve: é preciso assistir a um episódio novo de anime |
+| A. Leitura | Aprovada em 2026-12-29: 403 itens, todos já no SIMKL; 0 planejados, 0 retidos ([evidências](api-contracts.md#validação-ao-vivo)). Anime dividido conferido só no catálogo |
+| B. Uma escrita | Pendente. Nenhum item antigo serve: é preciso um episódio novo cuja chave comece com `kitsu:`. O primeiro anime novo veio com ID do IMDb, fora do ADR-0009 ([proposta](adr/0010-anime-imdb.md)) |
 | C. Produção | Pendente |

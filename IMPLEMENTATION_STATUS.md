@@ -2,7 +2,7 @@
 
 Atualizado em 2026-12-29. Branch `feat/anime-kitsu`, a partir da `main` em `4baa67a`. Em produção: `v0.1.0-rc.1`.
 
-**Fase atual: 7.** O bridge está instalado na VPS e o suporte a anime está implementado, com a leitura real aprovada e **nenhuma escrita real**. A Fase 6 segue aberta: falta comprovar a sincronização contínua em produção.
+**Fase atual: 7.** O bridge está instalado na VPS e o suporte a anime está implementado, com a leitura real aprovada e **nenhuma escrita real**. A sincronização contínua está ativa na VPS. A Fase 6 segue aberta até concluir os testes de produção.
 
 | Fase | Situação |
 |---|---|
@@ -11,7 +11,7 @@ Atualizado em 2026-12-29. Branch `feat/anime-kitsu`, a partir da `main` em `4baa
 | 6.2 Leitura real | Aprovada ([evidências](docs/api-contracts.md#validação-ao-vivo)) |
 | 6.3 Primeira escrita real | Um episódio gravado e confirmado por releitura; repetição não reenviou. Conferido no site pelo mantenedor. Worker contínuo reiniciado com `docker restart`: 0 reenvios ([roteiro](docs/live-validation.md), etapa C) |
 | 6.4 Deploy | `v0.1.0-rc.1` [publicada](https://github.com/fecristovao/nuvio-sync-bridge/releases/tag/v0.1.0-rc.1) e instalada na VPS, [dentro da stack existente](docs/deployment.md#alternativa-dentro-de-uma-stack-existente). `doctor` sem falhas |
-| 6.5 Validação em produção | Em aberto: [testes](docs/production-validation.md). Baseline e `future-only` na VPS: **a confirmar** |
+| 6.5 Validação em produção | Em aberto: [testes](docs/production-validation.md). Baseline criada e `future-only` ativo; 6 itens novos sincronizados (5 filmes e 1 episódio) |
 | 7 Anime do Kitsu | Código e testes locais prontos. [Leitura real](docs/anime-validation.md) aprovada: os 403 itens já estavam no SIMKL. Escrita real pendente |
 
 ## Evidências da VPS
@@ -26,7 +26,7 @@ Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento
 | `anime_unmapped` | 403 |
 | `missing_episode` | 1 |
 
-O histórico inteiro aparecer como candidato indica que, **naquele momento, não havia baseline na VPS**, ou que o modo era `backfill`.
+O histórico inteiro aparecer como candidato indica que, **naquele momento, não havia baseline na VPS**, ou que o modo era `backfill`. Depois disso, o `status` mostrou: `future-only`, baseline com 1.844 itens, 6 sincronizados e 37 retidos, todos de um anime com ID do IMDb.
 
 ## Hardening
 Cada linha confirmada tem teste de regressão que falhava antes da correção (`internal/sync/hardening_test.go`, `internal/store/store_test.go`).
@@ -77,13 +77,13 @@ Também contra servidores simulados.
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Confirmar se a baseline foi criada na VPS e qual é o `SYNC_MODE` atual.
-2. Assistir a um episódio novo de anime e autorizar [uma única escrita](docs/anime-validation.md).
+1. Decidir o [ADR-0010](docs/adr/0010-anime-imdb.md), anime com ID do IMDb.
+2. Assistir a um episódio novo de anime aberto por um catálogo do Kitsu e autorizar [uma única escrita](docs/anime-validation.md).
 3. Autorizar merge e publicação da `v0.1.0-rc.2` ([notas propostas](docs/releases/v0.1.0-rc.2.md)).
 4. Histórico antigo: decidir depois.
 
 ## Riscos e limitações
-- Especiais, filmes de anime e anime sem ID do Kitsu ficam pendentes. Reassistidas não são enviadas.
+- Especiais, filmes de anime e anime sem ID do Kitsu ficam pendentes. Para IMDb há uma proposta (ADR-0010). Reassistidas não são enviadas.
 - Anime: se o Kitsu e o SIMKL dividirem um título de formas diferentes e o número existir nos dois, o episódio errado pode passar. Só a conferência de títulos conhecidos mostra isso.
 - Instalação na stack existente: risco de apagar o volume e de compartilhar segredos por `env_file` ([detalhes](docs/deployment.md#alternativa-dentro-de-uma-stack-existente)).
 - A numeração de origem do Nuvio não é informada na linha. Se o addon usar uma ordem diferente da do TMDB, um episódio trocado pode passar. Conferir na validação real.
@@ -92,4 +92,4 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Confirmar o estado da VPS e executar a etapa B de [anime-validation.md](docs/anime-validation.md). Depois: [roadmap](docs/ROADMAP.md).
+Decidir o ADR-0010 e executar a etapa B de [anime-validation.md](docs/anime-validation.md). Depois: [roadmap](docs/ROADMAP.md).

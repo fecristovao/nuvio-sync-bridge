@@ -4,6 +4,8 @@ Marque um teste como aprovado somente depois de executá-lo. Use títulos **nunc
 
 Já comprovado na VPS em 2026-12-29, com a `v0.1.0-rc.1`, segundo o mantenedor: contêiner saudável, `doctor` sem falhas e simulação do histórico completo. Isso **não** aprova nenhum teste abaixo.
 
+Também comprovado: baseline criada, `future-only` ativo e 6 itens novos (5 filmes e 1 episódio) marcados como sincronizados, isto é, confirmados por leitura no SIMKL. Para aprovar os testes 1 a 3, falta saber em qual aparelho cada um foi assistido e se foi o worker que gravou (`written` nos logs).
+
 | # | Teste | Como | Esperado | Resultado |
 |---|---|---|---|---|
 | 1 | Episódio na TV, automático | Assistir até o fim e não executar nada | No SIMKL em até um intervalo, após o Nuvio enviar | Pendente |

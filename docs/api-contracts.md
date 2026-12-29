@@ -126,6 +126,7 @@ Leitura de anime, no mesmo dia, autorizada pelo mantenedor e executada no PC com
 - `/redirect?kitsu=`, `/anime/{id}`, `/anime/episodes/{id}` e `/sync/watched` responderam no formato esperado. O histórico veio na temporada 1, com todos os episódios do catálogo.
 - 403 itens, de **três** títulos: todos com correspondência válida e já assistidos no SIMKL. Nos três, as contagens do Nuvio, do catálogo e do SIMKL são iguais.
 - Controle: dois animes fora do histórico voltaram com a lista completa e nenhum episódio assistido. A leitura distingue os dois estados.
-- Amostra pequena: não inclui título parcialmente assistido nem parte 2 em diante de um anime dividido.
+- Anime dividido, só no catálogo público: os IDs do Kitsu da segunda e da quarta partes de um título levaram cada um à sua parte no SIMKL.
+- Amostra pequena: o histórico não inclui título parcialmente assistido nem parte 2 em diante de um anime dividido.
 
 **Ainda não observado**: escrita de anime, renovação de sessão nos dois serviços, gravação de filme, `Location` de título não encontrado, estabilidade do UUID após editar um perfil.
