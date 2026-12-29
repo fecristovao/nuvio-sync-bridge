@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -31,12 +32,15 @@ type Client struct {
 	account                 int64
 	fixed                   string // access token used once, right after login
 	owner                   struct{ account, process string }
+	renewAfter              time.Time // no early renewal before this
+	log                     *slog.Logger
 }
 
 // App is the part shared by every account: identity, HTTP and pacing.
 type App struct {
 	Base, ClientID, Version string
 	HTTP                    *httpx.Client
+	Log                     *slog.Logger
 }
 
 // NewApp prepares the shared HTTP client: serial requests, at most 1 POST/s.
@@ -44,13 +48,13 @@ func NewApp(base, clientID, version string, timeout time.Duration) *App {
 	h := httpx.New("simkl", appName+"/"+version, timeout)
 	h.Classify = classify
 	h.Gate = pacer(h, 1100*time.Millisecond, 150*time.Millisecond)
-	return &App{Base: base, ClientID: clientID, Version: version, HTTP: h}
+	return &App{Base: base, ClientID: clientID, Version: version, HTTP: h, Log: slog.New(slog.DiscardHandler)}
 }
 
 // Account returns a client bound to a stored grant. process identifies this
 // process when tokens are refreshed.
 func (a *App) Account(id int64, tokens TokenStore, process string) *Client {
-	c := &Client{base: a.Base, clientID: a.ClientID, version: a.Version, http: a.HTTP, now: time.Now, tokens: tokens, account: id}
+	c := &Client{base: a.Base, clientID: a.ClientID, version: a.Version, http: a.HTTP, now: time.Now, tokens: tokens, account: id, log: a.Log}
 	c.owner.account, c.owner.process = strconv.FormatInt(id, 10), process
 	return c
 }

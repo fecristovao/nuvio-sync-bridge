@@ -16,6 +16,7 @@ const (
 	scope         = "media:read media:write"
 	refreshMargin = 24 * time.Hour
 	refreshLock   = 2 * time.Minute
+	renewPause    = 10 * time.Minute // after a failed early renewal
 )
 
 // DeviceCode is a pending RFC 8628 authorization. Code is a credential.
@@ -115,8 +116,12 @@ type TokenStore interface {
 
 // accessToken returns a usable token. rejected is one the server just refused.
 func (c *Client) accessToken(ctx context.Context, rejected string) (string, error) {
+	margin := refreshMargin
+	if c.now().Before(c.renewAfter) {
+		margin = 0
+	}
 	usable := func(t domain.Token) bool {
-		return t.Access != rejected && c.now().Before(t.ExpiresAt.Add(-refreshMargin))
+		return t.Access != rejected && c.now().Before(t.ExpiresAt.Add(-margin))
 	}
 	if c.fixed != "" {
 		if rejected != "" {
@@ -138,7 +143,7 @@ func (c *Client) accessToken(ctx context.Context, rejected string) (string, erro
 			return "", err
 		}
 		if ok {
-			return c.refresh(ctx, lease, usable)
+			return c.refresh(ctx, lease, rejected, usable)
 		}
 		if err := c.http.Sleep(ctx, time.Second); err != nil {
 			return "", err
@@ -154,7 +159,7 @@ func (c *Client) accessToken(ctx context.Context, rejected string) (string, erro
 	return "", errors.New("simkl: outro processo não concluiu a renovação do token")
 }
 
-func (c *Client) refresh(ctx context.Context, lease string, usable func(domain.Token) bool) (string, error) {
+func (c *Client) refresh(ctx context.Context, lease, rejected string, usable func(domain.Token) bool) (string, error) {
 	// Finish even if we are shutting down: the old token dies as soon as the
 	// server answers, so the new one must reach the store.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
@@ -169,10 +174,19 @@ func (c *Client) refresh(ctx context.Context, lease string, usable func(domain.T
 	}
 	fresh, err := c.token(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {t.Refresh}})
 	if err != nil {
+		passing := httpx.IsKind(err, httpx.Network) || httpx.IsKind(err, httpx.Server) || httpx.IsKind(err, httpx.RateLimited) || httpx.IsKind(err, httpx.Quota)
+		if passing && t.Access != rejected && c.now().Before(t.ExpiresAt) {
+			// If the server did renew it, this one is refused with a 401, and
+			// call comes back here for another.
+			c.renewAfter = c.now().Add(renewPause)
+			c.log.Warn("renovação da autorização SIMKL adiada", "error", err)
+			return t.Access, nil
+		}
 		return "", err
 	}
 	if err := c.tokens.SaveToken(ctx, c.account, fresh); err != nil {
 		return "", err
 	}
+	c.log.Info("autorização SIMKL renovada", "valid_until", fresh.ExpiresAt.UTC().Format(time.RFC3339))
 	return fresh.Access, nil
 }
