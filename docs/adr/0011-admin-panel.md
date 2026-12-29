@@ -29,10 +29,13 @@ Adotar a terceira, desligada por padrão:
 - Ações pelo painel, como o backfill, ficam para outro ADR.
 
 ## Evidências e lacunas
-Consumo de memória com o servidor ativo: não medido.
+Medido na máquina de desenvolvimento, com 128 MB e 1.888 itens: 10,9 MiB em espera e 12,2 MiB após 400 páginas, 10 por vez. Não testado atrás do Traefik nem na VPS.
 
 ## Validação e critérios de aceitação
 Testes de acesso sem senha, métodos diferentes de `GET` e ausência de segredos nas respostas; memória abaixo do limite.
+
+## Notas de implementação
+Implementado em `feat/admin-panel` para avaliação, antes da decisão. Sem mesclar nem publicar. Senha de pelo menos 16 caracteres, porque não há bloqueio por tentativas. Uso em [panel.md](../panel.md).
 
 ## Gatilhos para revisão
 Necessidade de executar ações pelo painel ou de mais de um usuário.

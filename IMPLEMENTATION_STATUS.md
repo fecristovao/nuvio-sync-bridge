@@ -16,6 +16,7 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 8 Backfill seletivo | Código e testes locais prontos em `feat/selective-backfill`. Simulação real completa; nenhuma escrita real nem publicação |
 | 9 Estabilidade | Em `feat/stability`, que inclui a Fase 8. Código e testes locais prontos. Sem publicação |
 | 10 Gerador de vínculos | Em `feat/bindings-command`, para avaliar o [ADR-0012](docs/adr/0012-dynamic-bindings.md), ainda proposto. Testes locais prontos; com a conta real, só lendo, gerou uma linha equivalente à em uso |
+| 11 Painel | Em `feat/admin-panel`, para avaliar o [ADR-0011](docs/adr/0011-admin-panel.md), ainda proposto. Testes locais prontos e conferido no navegador, na máquina de desenvolvimento |
 
 ## Evidências da VPS
 Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. A volta para `future-only` ainda não foi confirmada pelo mantenedor, mas há um indício: uma leitura posterior feita no PC, sem gravar, encontrou os itens de anime já no SIMKL.
@@ -110,6 +111,8 @@ O primeiro tem teste de regressão que falhava antes da correção. Contra servi
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
+O que ainda não foi mesclado tem um [roteiro de checkpoints](docs/checkpoints.md).
+
 1. Confirmar com `b status` que a VPS está em `future-only` e que ela gravou os 37 itens de anime.
 2. Decidir se os 33 itens antigos que faltam devem ser [enviados](docs/operations.md#enviar-parte-do-histórico-antigo). 32 foram marcados em lote e iriam com a data da marcação.
 3. Decidir os ADRs propostos [0011](docs/adr/0011-admin-panel.md) e [0012](docs/adr/0012-dynamic-bindings.md).
