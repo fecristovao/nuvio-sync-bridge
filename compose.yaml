@@ -1,0 +1,41 @@
+# Serve para Docker Compose e, no Dokploy, para "Docker Compose" ou "Stack" (Swarm).
+# Nenhuma porta é publicada e nenhuma rede compartilhada é necessária.
+services:
+  bridge:
+    image: ghcr.io/fecristovao/nuvio-sync-bridge:${BRIDGE_VERSION:?defina BRIDGE_VERSION}
+    environment:
+      NUVIO_EMAIL: ${NUVIO_EMAIL:?}
+      NUVIO_PASSWORD: ${NUVIO_PASSWORD:?}
+      SIMKL_CLIENT_ID: ${SIMKL_CLIENT_ID:?}
+      BRIDGE_BINDINGS: ${BRIDGE_BINDINGS:-}
+      SYNC_MODE: ${SYNC_MODE:-preview}
+      SYNC_BACKFILL_AUTHORIZED: ${SYNC_BACKFILL_AUTHORIZED:-false}
+      SYNC_INTERVAL: ${SYNC_INTERVAL:-5m}
+      SYNC_MAX_WRITES: ${SYNC_MAX_WRITES:-200}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      GOMEMLIMIT: 96MiB
+    volumes:
+      - bridge-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    # Um pouco acima do prazo máximo de uma escrita em andamento (90 s).
+    stop_grace_period: 100s
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "3"
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.50"
+      restart_policy:
+        condition: any
+        delay: 15s
+      update_config:
+        # O estado é local: nunca duas instâncias ao mesmo tempo.
+        order: stop-first
+volumes:
+  bridge-data:
