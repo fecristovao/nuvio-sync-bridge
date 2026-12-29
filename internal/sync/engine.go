@@ -64,8 +64,8 @@ type Destination interface {
 	VerifyAccount(ctx context.Context) error
 	Resolve(ctx context.Context, ref domain.TitleRef) (domain.Title, error)
 	ShowID(ctx context.Context, simklID int64, provider string) (string, error)
-	AnimeDetail(ctx context.Context, simklID int64) (kitsu, format string, err error)
-	AnimeEpisodes(ctx context.Context, simklID int64) (map[int]bool, error)
+	AnimeDetail(ctx context.Context, simklID int64, provider string) (id, format string, err error)
+	AnimeEpisodes(ctx context.Context, simklID int64) ([]simkl.AnimeEpisode, error)
 	Episodes(ctx context.Context, simklID int64) (map[simkl.EpisodeRef]*simkl.EpisodeRef, error)
 	Watched(ctx context.Context, titles []simkl.Lookup) ([]simkl.WatchState, error)
 	AddHistory(ctx context.Context, ws []simkl.Watch) error
@@ -366,7 +366,7 @@ func (e *Engine) candidates(ctx context.Context, opt Options) ([]store.Item, nuv
 			continue
 		}
 		wanted := it.State == store.Pending || (it.State == store.Baseline && e.Mode == config.Backfill)
-		due := !it.RetryAt.After(e.Now()) || heldByOldVersion(it)
+		due := !it.RetryAt.After(e.Now()) || e.heldByOldVersion(it)
 		if wanted && (!opt.Apply || due) {
 			out = append(out, it)
 		}
@@ -386,9 +386,13 @@ func isKitsu(it store.Item) bool {
 }
 
 // heldByOldVersion finds items that v0.1.0-rc.1 held because it had no support
-// for Kitsu. This version never gives them that reason, so each is freed once.
-func heldByOldVersion(it store.Item) bool {
-	return it.Reason == domain.ReasonAnime && isKitsu(it)
+// for anime. This version never gives them that reason, so each is freed once.
+func (e *Engine) heldByOldVersion(it store.Item) bool {
+	if it.Reason != domain.ReasonAnime {
+		return false
+	}
+	t, reason := mapping.Normalize(it.WatchedItem, e.Now())
+	return reason == "" && (t.Title.Kind == domain.Anime || t.Title.Kind == domain.Episode && t.Title.Provider == "imdb")
 }
 
 // pass is the working state of one cycle.
@@ -459,6 +463,7 @@ func (p *pass) process(ctx context.Context, items []store.Item) error {
 	if err != nil {
 		return err
 	}
+	missing = p.dropTwins(missing)
 	for _, en := range missing {
 		p.rep.Planned = append(p.rep.Planned, Planned{Key: en.item.Key(), SimklID: en.title.SimklID, WatchedAt: en.target.WatchedAt})
 	}
@@ -480,6 +485,27 @@ func (p *pass) process(ctx context.Context, items []store.Item) error {
 		}
 	}
 	return nil
+}
+
+// dropTwins leaves one item per destination episode. Nuvio may hold the same
+// episode under two IDs; the other is found already watched in the next cycle.
+func (p *pass) dropTwins(entries []*entry) []*entry {
+	type place struct {
+		id              int64
+		season, episode int
+	}
+	seen := map[place]bool{}
+	var out []*entry
+	for _, en := range entries {
+		at := place{en.title.SimklID, en.target.Season, en.target.Episode}
+		if seen[at] {
+			p.rep.Deferred++
+			continue
+		}
+		seen[at] = true
+		out = append(out, en)
+	}
+	return out
 }
 
 // titleFault reports whether err concerns one title rather than the service, so
@@ -512,43 +538,63 @@ func (p *pass) confirmSource(ctx context.Context) error {
 	return nil
 }
 
+// titles finds SIMKL titles within the per-cycle limit of lookups.
+type titles struct {
+	*pass
+	found    map[domain.TitleRef]domain.Title
+	deferred map[domain.TitleRef]bool
+	lookups  int
+}
+
+// find reports false when the title has to wait for a later cycle.
+func (t *titles) find(ctx context.Context, ref domain.TitleRef) (domain.Title, bool, error) {
+	if title, ok := t.found[ref]; ok || t.deferred[ref] {
+		return title, ok, nil
+	}
+	title, ok, err := t.Store.LoadTitle(ctx, ref)
+	if err != nil {
+		return title, false, err
+	}
+	if !ok {
+		if t.lookups >= newTitles {
+			t.deferred[ref] = true
+			t.lookupsLeft++
+			return title, false, nil
+		}
+		t.lookups++
+		title, err = t.lookup(ctx, ref)
+		if err != nil && t.titleFault(err) {
+			title, err = domain.Title{Catalog: brokenTitle}, nil // not cached
+		}
+		if err != nil {
+			return title, false, err
+		}
+	}
+	t.found[ref] = title
+	return title, true, nil
+}
+
 // resolve attaches a SIMKL title to each entry, holding what is not certain.
 func (p *pass) resolve(ctx context.Context, entries []*entry) ([]*entry, error) {
-	titles := map[domain.TitleRef]domain.Title{}
-	deferred := map[domain.TitleRef]bool{}
-	lookups := 0
+	ts := &titles{pass: p, found: map[domain.TitleRef]domain.Title{}, deferred: map[domain.TitleRef]bool{}}
 	var out []*entry
 	for _, en := range entries {
-		ref := en.target.Title
-		title, done := titles[ref]
-		if !done && !deferred[ref] {
-			var err error
-			if title, done, err = p.Store.LoadTitle(ctx, ref); err != nil {
+		title, done, err := ts.find(ctx, en.target.Title)
+		if err != nil {
+			return nil, err
+		}
+		if done && title.Catalog == "anime" && en.target.Title.Kind == domain.Episode && en.target.Title.Provider == "imdb" {
+			// Asked again as anime, which has checks of its own (ADR-0010).
+			en.target.Title.Kind = domain.Anime
+			if title, done, err = ts.find(ctx, en.target.Title); err != nil {
 				return nil, err
-			}
-			if !done && lookups < newTitles {
-				lookups++
-				title, err = p.lookup(ctx, ref)
-				if err != nil && p.titleFault(err) {
-					title, err = domain.Title{Catalog: brokenTitle}, nil // not cached
-				}
-				if err != nil {
-					return nil, err
-				}
-				done = true
-			}
-			if done {
-				titles[ref] = title
-			} else {
-				deferred[ref] = true
-				p.lookupsLeft++
 			}
 		}
 		if !done {
 			p.rep.Deferred++
 			continue
 		}
-		want := map[domain.Kind]string{domain.Movie: "movies", domain.Episode: "tv", domain.Anime: "anime"}[ref.Kind]
+		want := map[domain.Kind]string{domain.Movie: "movies", domain.Episode: "tv", domain.Anime: "anime"}[en.target.Title.Kind]
 		switch title.Catalog {
 		case want:
 			en.title = title
@@ -597,7 +643,7 @@ func (p *pass) lookup(ctx context.Context, ref domain.TitleRef) (domain.Title, e
 		}
 	}
 	if title.Catalog == "anime" && ref.Kind == domain.Anime {
-		own, format, err := p.Dest.AnimeDetail(ctx, title.SimklID)
+		own, format, err := p.Dest.AnimeDetail(ctx, title.SimklID, ref.Provider)
 		if err != nil {
 			return title, err
 		}
@@ -617,11 +663,11 @@ func (p *pass) lookup(ctx context.Context, ref domain.TitleRef) (domain.Title, e
 }
 
 // checkEpisodes keeps episodes that exist at SIMKL and have the same number at
-// TMDB. An anime found by its own ID needs only to list the episode. Nuvio does not say whose numbering it stored, so agreement between the
+// TMDB. Anime has rules of its own, in checkAnime. Nuvio does not say whose numbering it stored, so agreement between the
 // two catalogs is the only evidence available.
 func (p *pass) checkEpisodes(ctx context.Context, entries []*entry) ([]*entry, error) {
 	catalogs := map[int64]map[simkl.EpisodeRef]*simkl.EpisodeRef{}
-	animes := map[int64]map[int]bool{}
+	animes := map[int64][]simkl.AnimeEpisode{}
 	var out []*entry
 	for _, en := range entries {
 		if en.target.Title.Kind == domain.Movie {
@@ -673,7 +719,7 @@ func (p *pass) checkEpisodes(ctx context.Context, entries []*entry) ([]*entry, e
 	return out, nil
 }
 
-func (p *pass) checkAnime(ctx context.Context, en *entry, catalogs map[int64]map[int]bool) (bool, error) {
+func (p *pass) checkAnime(ctx context.Context, en *entry, catalogs map[int64][]simkl.AnimeEpisode) (bool, error) {
 	cat, ok := catalogs[en.title.SimklID]
 	if !ok {
 		if p.opt.Apply {
@@ -691,18 +737,64 @@ func (p *pass) checkAnime(ctx context.Context, en *entry, catalogs map[int64]map
 		}
 		catalogs[en.title.SimklID] = cat
 	}
-	regular, exists := cat[en.target.Episode]
-	switch {
-	case cat == nil:
+	if cat == nil {
 		p.hold(en.item, domain.ReasonCatalogError, catalogRetry)
-	case !exists:
-		p.hold(en.item, domain.ReasonEpisodeUnknown, catalogRetry)
-	case !regular:
-		p.hold(en.item, domain.ReasonSpecial, staticRetry)
-	default:
+		return false, nil
+	}
+	number, reason := en.target.Episode, domain.Reason("")
+	if en.target.Title.Provider == "imdb" {
+		number, reason = matchAnime(cat, simkl.EpisodeRef{Season: en.target.Season, Episode: en.target.Episode})
+	} else {
+		reason = listsAnime(cat, number)
+	}
+	switch reason {
+	case "":
+		en.target.Season, en.target.Episode = 1, number // SIMKL's own numbering
 		return true, nil
+	case domain.ReasonEpisodeUnknown:
+		p.hold(en.item, reason, catalogRetry)
+	default:
+		p.hold(en.item, reason, staticRetry)
 	}
 	return false, nil
+}
+
+// listsAnime says why a flat number is not a regular episode, or "".
+func listsAnime(cat []simkl.AnimeEpisode, number int) domain.Reason {
+	reason := domain.ReasonEpisodeUnknown
+	for _, ep := range cat {
+		if ep.Number == number {
+			if !ep.Special {
+				return ""
+			}
+			reason = domain.ReasonSpecial
+		}
+	}
+	return reason
+}
+
+// matchAnime finds the one regular episode that TMDB and TVDB both number as
+// ref. Nuvio does not say whose numbers it stored, so one of them is not enough.
+func matchAnime(cat []simkl.AnimeEpisode, ref simkl.EpisodeRef) (int, domain.Reason) {
+	number, both, either := 0, 0, false
+	for _, ep := range cat {
+		if ep.Special {
+			continue
+		}
+		tmdb, tvdb := ep.TMDB != nil && *ep.TMDB == ref, ep.TVDB != nil && *ep.TVDB == ref
+		either = either || tmdb || tvdb
+		if tmdb && tvdb {
+			number = ep.Number
+			both++
+		}
+	}
+	switch {
+	case both == 1:
+		return number, ""
+	case either:
+		return 0, domain.ReasonNumberingDiverges
+	}
+	return 0, domain.ReasonEpisodeUnknown
 }
 
 // reconcile asks SIMKL what is already watched, records it, and returns the rest.

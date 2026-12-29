@@ -345,7 +345,7 @@ func TestUncertainItemsAreHeld(t *testing.T) {
 	e := w.engine(config.Backfill)
 	rep := w.cycle(e, apply)
 	want := map[domain.Reason]int{
-		domain.ReasonAnime: 2, domain.ReasonNumberingDiverges: 1, domain.ReasonIDMismatch: 1, domain.ReasonTypeMismatch: 1,
+		domain.ReasonAnime: 1, domain.ReasonNumberingDiverges: 1, domain.ReasonIDMismatch: 2, domain.ReasonTypeMismatch: 1,
 		domain.ReasonTitleUnresolved: 1, domain.ReasonEpisodeUnknown: 1, domain.ReasonSpecial: 1, domain.ReasonUnknownDate: 1,
 	}
 	if rep.Written != 1 || fmt.Sprint(rep.Held) != fmt.Sprint(want) {

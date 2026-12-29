@@ -2,6 +2,7 @@ package sync
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"testing"
@@ -264,5 +265,128 @@ func TestAnimeAnalysis(t *testing.T) {
 	// The one controlled write of the live validation.
 	if rep := w.cycle(e, Options{Apply: true, Only: "kitsu:1|1|3"}); rep.Written != 1 || len(w.s.Writes) != 1 || len(w.s.Writes[0]) != 1 {
 		t.Fatalf("%+v %v", rep, w.s.Writes)
+	}
+}
+
+// linked is an anime known by IMDb. Its episodes are season s of TMDB and TVDB.
+func linked(id int64, imdb string, s, episodes int) fakes.Show {
+	show := fakes.Anime(id, fmt.Sprint(id), episodes)
+	show.IMDB, show.TVDB = imdb, map[int][2]int{}
+	for n := 1; n <= episodes; n++ {
+		show.Episodes[[2]int{1, n}] = &[2]int{s, n}
+		show.TVDB[n] = [2]int{s, n}
+	}
+	return show
+}
+
+func TestAnimeByIMDb(t *testing.T) {
+	w := newWorld(t)
+	w.s.Catalog["imdb:tt0000040"] = linked(540, "tt0000040", 1, 3)
+	// TMDB and TVDB call it S2E9, SIMKL calls it 1: the number is translated.
+	second := linked(541, "tt0000041", 2, 3)
+	second.Episodes[[2]int{1, 1}], second.TVDB[1] = &[2]int{2, 9}, [2]int{2, 9}
+	w.s.Catalog["imdb:tt0000041"] = second
+	w.n.Add(fakes.Ep("tt0000040", 1, 2, at), fakes.Ep("tt0000041", 2, 9, at), fakes.Ep("tt0000010", 1, 1, at))
+	e := w.engine(config.Backfill)
+	rep := w.cycle(e, apply)
+	if rep.Written != 3 || len(rep.Held) != 0 || w.s.Watched["540:1:2"] != "2026-11-01T20:00:00Z" || !w.s.Has("541:1:1") || !w.s.Has("110:1:1") {
+		t.Fatalf("%+v %v", rep, w.s.Watched)
+	}
+	w.restart()
+	if rep := w.cycle(w.engine(config.Backfill), apply); !rep.Unchanged || len(w.s.Writes) != 1 {
+		t.Fatalf("%+v", rep)
+	}
+}
+
+func TestUncertainAnimeByIMDbIsHeld(t *testing.T) {
+	good := func() fakes.Show { return linked(540, "tt0000040", 1, 3) }
+	for name, tt := range map[string]struct {
+		change  func(*fakes.Show)
+		season  int
+		episode int
+		want    domain.Reason
+	}{
+		"parte seguinte de anime dividido": {func(*fakes.Show) {}, 3, 13, domain.ReasonEpisodeUnknown},
+		"só o TMDB concorda":               {func(s *fakes.Show) { s.TVDB[2] = [2]int{2, 1} }, 1, 2, domain.ReasonNumberingDiverges},
+		"só o TVDB concorda":               {func(s *fakes.Show) { s.Episodes[[2]int{1, 2}] = &[2]int{2, 1} }, 1, 2, domain.ReasonNumberingDiverges},
+		"sem ligação com o TVDB":           {func(s *fakes.Show) { delete(s.TVDB, 2) }, 1, 2, domain.ReasonNumberingDiverges},
+		"dois episódios com o mesmo par":   {func(s *fakes.Show) { s.Episodes[[2]int{1, 3}] = &[2]int{1, 2}; s.TVDB[3] = [2]int{1, 2} }, 1, 2, domain.ReasonNumberingDiverges},
+		"só um especial tem o par":         {func(s *fakes.Show) { s.Specials = []int{7} }, 1, 7, domain.ReasonEpisodeUnknown},
+		"declara outro IMDb":               {func(s *fakes.Show) { s.IMDB = "tt0000099" }, 1, 2, domain.ReasonIDMismatch},
+		"não declara IMDb":                 {func(s *fakes.Show) { s.IMDB = "" }, 1, 2, domain.ReasonIDMismatch},
+		"filme de anime":                   {func(s *fakes.Show) { s.Format = "movie" }, 1, 2, domain.ReasonAnimeFormat},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			show := good()
+			tt.change(&show)
+			w.s.Catalog["imdb:tt0000040"] = show
+			w.n.Add(fakes.Ep("tt0000040", tt.season, tt.episode, at), fakes.Movie("tt0000001", at))
+			e := w.engine(config.Backfill)
+			if rep := w.cycle(e, apply); rep.Held[tt.want] != 1 || len(rep.Held) != 1 || rep.Written != 1 {
+				t.Fatalf("%+v", rep)
+			}
+			calls := w.s.Total()
+			if rep := w.cycle(e, apply); !rep.Unchanged || w.s.Total() != calls {
+				t.Fatal("anime retido gera chamadas a cada ciclo")
+			}
+		})
+	}
+}
+
+func TestSameEpisodeUnderTwoIDsIsSentOnce(t *testing.T) {
+	w := newWorld(t)
+	show := linked(540, "tt0000040", 1, 3)
+	show.Kitsu = "4"
+	w.s.Catalog["imdb:tt0000040"], w.s.Catalog["kitsu:4"] = show, show
+	w.n.Add(fakes.Ep("tt0000040", 1, 2, at), fakes.Ep("kitsu:4", 1, 2, at.Add(time.Hour)))
+	e := w.engine(config.Backfill)
+	if rep := w.cycle(e, apply); rep.Written != 1 || rep.Deferred != 1 {
+		t.Fatalf("%+v", rep)
+	}
+	if rep := w.cycle(e, apply); rep.AlreadyWatched != 1 || w.sentTimes("540:1:2") != 1 {
+		t.Fatalf("%+v", rep)
+	}
+	if rep := w.cycle(e, apply); !rep.Unchanged {
+		t.Fatalf("%+v", rep)
+	}
+}
+
+// v0.1.0-rc.1 cached the title as anime without checking it, and held the item
+// for a week. Neither may decide anything now. What stays unsupported is not
+// freed over and over.
+func TestUpgradeFreesAnimeByIMDb(t *testing.T) {
+	w := newWorld(t)
+	other := linked(541, "tt0000099", 1, 3) // declares another ID
+	w.s.Catalog["imdb:tt0000040"], w.s.Catalog["imdb:tt0000041"] = linked(540, "tt0000040", 1, 3), other
+	w.s.Catalog["imdb:tt0000042"] = fakes.Show{SimklID: 542, Catalog: "anime", IMDB: "tt0000042", Format: "movie"}
+	w.n.Add(fakes.Ep("tt0000040", 1, 2, at), fakes.Ep("tt0000041", 1, 2, at), fakes.Movie("tt0000042", at))
+	e := w.engine(config.Backfill)
+	snap, err := e.Source.History(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.st.SaveSnapshot(ctx, e.Binding.ID(), snap.Items, snap.Cursor.Value, true, false); err != nil {
+		t.Fatal(err)
+	}
+	week := w.now.Add(7 * 24 * time.Hour)
+	var holds []store.Hold
+	for _, it := range snap.Items {
+		holds = append(holds, store.Hold{Key: it.Key(), Reason: domain.ReasonAnime, RetryAt: week})
+	}
+	if err := w.st.SaveHolds(ctx, e.Binding.ID(), holds); err != nil {
+		t.Fatal(err)
+	}
+	for id, simklID := range map[string]int64{"tt0000040": 540, "tt0000041": 541} {
+		ref := domain.TitleRef{Provider: "imdb", ID: id, Kind: domain.Episode}
+		if err := w.st.SaveTitle(ctx, ref, domain.Title{SimklID: simklID, Catalog: "anime"}, week); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rep := w.cycle(e, apply); rep.Candidates != 2 || rep.Written != 1 || rep.Held[domain.ReasonIDMismatch] != 1 || !w.s.Has("540:1:2") {
+		t.Fatalf("%+v", rep)
+	}
+	if rep := w.cycle(e, apply); !rep.Unchanged {
+		t.Fatalf("%+v", rep)
 	}
 }

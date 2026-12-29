@@ -38,7 +38,7 @@ type Kind string
 const (
 	Movie   Kind = "movie"
 	Episode Kind = "episode"
-	// Anime is an episode in flat numbering, without a season (ADR-0009).
+	// Anime is an episode in flat numbering, without a season (ADR-0009, ADR-0010).
 	Anime Kind = "anime"
 )
 

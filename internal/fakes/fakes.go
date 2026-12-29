@@ -194,6 +194,7 @@ type Show struct {
 	Kitsu    string
 	Format   string             // anime_type
 	Specials []int              // anime specials, by their own number
+	TVDB     map[int][2]int     // anime number to TVDB number
 	Episodes map[[2]int]*[2]int // SIMKL number to TMDB number
 }
 
@@ -347,16 +348,23 @@ func (s *Simkl) serve(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(r.URL.Path, "/anime/episodes/"):
 		sh := s.byID(r.URL.Path[len("/anime/episodes/"):])
 		out := []map[string]any{}
-		for ref := range sh.Episodes {
-			out = append(out, map[string]any{"episode": ref[1], "type": "episode"}) // no season
+		for ref, tmdb := range sh.Episodes {
+			ep := map[string]any{"episode": ref[1], "type": "episode", "tmdb": nil} // no season
+			if tmdb != nil {
+				ep["tmdb"] = map[string]int{"season": tmdb[0], "episode": tmdb[1]}
+			}
+			if tvdb, ok := sh.TVDB[ref[1]]; ok {
+				ep["tvdb"] = map[string]int{"season": tvdb[0], "episode": tvdb[1]}
+			}
+			out = append(out, ep)
 		}
 		for _, n := range sh.Specials {
-			out = append(out, map[string]any{"season": 0, "episode": n, "type": "special"})
+			out = append(out, map[string]any{"season": 0, "episode": n, "type": "special", "tmdb": map[string]int{"season": 1, "episode": n}, "tvdb": map[string]int{"season": 1, "episode": n}})
 		}
 		reply(w, 200, out)
 	case strings.HasPrefix(r.URL.Path, "/anime/"):
 		sh := s.byID(r.URL.Path[len("/anime/"):])
-		reply(w, 200, map[string]any{"type": "anime", "anime_type": sh.Format, "ids": map[string]any{"simkl": sh.SimklID, "kitsu": sh.Kitsu}})
+		reply(w, 200, map[string]any{"type": "anime", "anime_type": sh.Format, "ids": map[string]any{"simkl": sh.SimklID, "kitsu": sh.Kitsu, "imdb": sh.IMDB}})
 	case r.URL.Path == "/sync/watched":
 		reply(w, 200, s.lookup(list))
 	case r.URL.Path == "/sync/history":

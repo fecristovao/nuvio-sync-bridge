@@ -215,10 +215,10 @@ func (c *Client) ShowID(ctx context.Context, simklID int64, provider string) (st
 	return id, err
 }
 
-// AnimeDetail returns the Kitsu ID an anime declares and its format, such as
-// tv, ova or movie. Either is "" when SIMKL has none.
-func (c *Client) AnimeDetail(ctx context.Context, simklID int64) (kitsu, format string, err error) {
-	return c.detail(ctx, "anime", simklID, "kitsu")
+// AnimeDetail returns the ID an anime declares at a provider and its format,
+// such as tv, ova or movie. Either is "" when SIMKL has none.
+func (c *Client) AnimeDetail(ctx context.Context, simklID int64, provider string) (id, format string, err error) {
+	return c.detail(ctx, "anime", simklID, provider)
 }
 
 func (c *Client) detail(ctx context.Context, section string, simklID int64, provider string) (id, format string, err error) {
@@ -279,26 +279,42 @@ func (c *Client) Episodes(ctx context.Context, simklID int64) (map[EpisodeRef]*E
 	return out, nil
 }
 
-// AnimeEpisodes lists an anime's episode numbers, which carry no season. The
-// value is false when the number exists only as a special.
-func (c *Client) AnimeEpisodes(ctx context.Context, simklID int64) (map[int]bool, error) {
+// AnimeEpisode is an episode in SIMKL's flat numbering, with the numbers other
+// catalogs give it, or nil when SIMKL links none.
+type AnimeEpisode struct {
+	Number     int
+	Special    bool
+	TMDB, TVDB *EpisodeRef
+}
+
+// AnimeEpisodes lists an anime's episodes and specials.
+func (c *Client) AnimeEpisodes(ctx context.Context, simklID int64) ([]AnimeEpisode, error) {
 	const op = "anime/episodes"
+	type pair struct {
+		Season  *int `json:"season"`
+		Episode *int `json:"episode"`
+	}
+	ref := func(p *pair) *EpisodeRef {
+		if p == nil || p.Season == nil || p.Episode == nil {
+			return nil
+		}
+		return &EpisodeRef{*p.Season, *p.Episode}
+	}
 	var rows []struct {
 		Season  *int   `json:"season"`
 		Episode *int   `json:"episode"`
 		Type    string `json:"type"`
+		TMDB    *pair  `json:"tmdb"`
+		TVDB    *pair  `json:"tvdb"`
 	}
 	if err := c.catalog(ctx, op, "/anime/episodes/"+strconv.FormatInt(simklID, 10), &rows); err != nil {
 		return nil, err
 	}
-	out := make(map[int]bool, len(rows))
+	out := make([]AnimeEpisode, 0, len(rows))
 	for _, r := range rows {
-		switch {
-		case r.Episode == nil:
-		case r.Type == "episode" && (r.Season == nil || *r.Season == 1):
-			out[*r.Episode] = true
-		case r.Type == "special":
-			out[*r.Episode] = out[*r.Episode] // keeps a regular episode
+		regular := r.Type == "episode" && (r.Season == nil || *r.Season == 1)
+		if r.Episode != nil && (regular || r.Type == "special") {
+			out = append(out, AnimeEpisode{Number: *r.Episode, Special: !regular, TMDB: ref(r.TMDB), TVDB: ref(r.TVDB)})
 		}
 	}
 	return out, nil
