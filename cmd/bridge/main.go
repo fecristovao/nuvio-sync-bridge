@@ -44,6 +44,7 @@ const usage = `uso: bridge <comando> [opções]
   simkl-login       autoriza uma conta SIMKL pelo device flow
   bindings          monta a linha BRIDGE_BINDINGS, sem alterar nada
   sync              executa um ciclo; sem --apply apenas mostra o plano
+  reverse           mostra o que iria do SIMKL para o Nuvio; --apply --only grava um item
   compare           mostra o que o SIMKL tem e o Nuvio não, sem gravar
   backup            copia o banco para a saída, com o worker em execução
   alert-test        envia um aviso de teste
@@ -116,6 +117,11 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 		cmd = func(ctx context.Context, a *app) error { return a.addonURLs(ctx, *base) }
 	case "telegram-chat":
 		cmd = func(ctx context.Context, a *app) error { return a.telegramChat(ctx) }
+	case "reverse":
+		binding := fs.String("binding", "", "nome da associação (obrigatório se houver mais de uma)")
+		apply := fs.Bool("apply", false, "grava no Nuvio; exige --only")
+		only := fs.String("only", "", "chave de um único item, como mostrada na simulação")
+		cmd = func(ctx context.Context, a *app) error { return a.reverse(ctx, *binding, *only, *apply) }
 	case "compare":
 		binding := fs.String("binding", "", "nome da associação (obrigatório se houver mais de uma)")
 		cmd = func(ctx context.Context, a *app) error { return a.compare(ctx, *binding) }
@@ -286,7 +292,7 @@ func (a *app) engine(b config.Binding, src sync.Source, st *store.Store) *sync.E
 	return &sync.Engine{
 		Binding: b, Mode: a.cfg.Mode, MaxWrites: a.cfg.MaxWrites, Source: src,
 		Dest:  a.simkl.Account(b.SimklAccountID, st, a.owner),
-		Store: st, Log: a.log, Owner: a.owner, Now: time.Now,
+		Store: st, Log: a.log, Owner: a.owner, Now: time.Now, ReverseMode: a.cfg.ReverseMode,
 	}
 }
 
@@ -491,6 +497,11 @@ func (a *app) run(ctx context.Context) error {
 	}
 	for _, b := range a.cfg.Bindings {
 		r.Engines = append(r.Engines, a.engine(b, src, st))
+	}
+	if a.cfg.ReverseMode == config.ReverseOff {
+		if err := st.ClearReverse(ctx); err != nil {
+			return err
+		}
 	}
 	a.log.Info("worker iniciado", "version", version, "mode", a.cfg.Mode, "bindings", len(r.Engines), "interval", a.cfg.Interval.String())
 	defer a.log.Info("worker encerrado")

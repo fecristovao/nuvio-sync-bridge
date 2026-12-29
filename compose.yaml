@@ -26,6 +26,7 @@ services:
       SCROBBLE_ADDR: ${SCROBBLE_ADDR:-}
       SCROBBLE_SECRET: ${SCROBBLE_SECRET:-}
       SCROBBLE_MODE: ${SCROBBLE_MODE:-log}
+      REVERSE_MODE: ${REVERSE_MODE:-off}
       GOMEMLIMIT: 96MiB
     volumes:
       - bridge-data:/data

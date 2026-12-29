@@ -25,7 +25,7 @@ flowchart LR
 
 Como opção experimental, o [scrobble](docs/scrobble.md) mostra no SIMKL o que você está assistindo e guarda o ponto em que parou. Os avisos chegam do PC (`0.1.45-beta`) e da TV (a partir da `1.2.0-beta.2`; a `1.1.1` não os envia). O envio ao SIMKL já funcionou com um episódio em uma TV real; [falta testar](docs/scrobble.md) filme, anime e a marcação automática a partir de 80%.
 
-A sincronização é só do Nuvio para o SIMKL. Na dúvida sobre um item, o bridge o retém e registra o motivo, em vez de arriscar marcar o episódio errado.
+A sincronização é do Nuvio para o SIMKL. O [caminho de volta](docs/reverse.md) é experimental e vem desligado: acrescenta ao Nuvio o que foi assistido só no SIMKL, sem alterar nem apagar nada. **Ainda não gravou em uma conta real.** Na dúvida sobre um item, o bridge o retém e registra o motivo, em vez de arriscar marcar o episódio errado.
 
 | Sincroniza | Não sincroniza |
 |---|---|
@@ -87,6 +87,7 @@ Para gravar de verdade, siga a [validação real](docs/live-validation.md). Para
 | `ALERT_AFTER` | `1h` | Tempo sem sincronizar até avisar, de `5m` a `24h` |
 | `SCROBBLE_ADDR`, `SCROBBLE_SECRET` | | [Scrobble](docs/scrobble.md): receber play, pausa e fim do Nuvio. Desligado se vazio |
 | `SCROBBLE_MODE` | `log` | `log` só registra, `preview` simula, `send` envia ao SIMKL |
+| `REVERSE_MODE` | `off` | [SIMKL para o Nuvio](docs/reverse.md): `preview` simula, `send` grava no Nuvio |
 | `PANEL_ADDR`, `PANEL_PASSWORD` | | [Painel](docs/panel.md) somente leitura, desligado se vazio |
 
 Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso com Docker secrets.

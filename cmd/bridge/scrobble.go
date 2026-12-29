@@ -7,9 +7,13 @@ import (
 
 	"github.com/fecristovao/nuvio-sync-bridge/internal/addon"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/config"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/domain"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/mapping"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/nuvio"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/scrobble"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/simkl"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/store"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/sync"
 )
 
 // profilesTTL is how long a check of who shares the addons is trusted.
@@ -43,10 +47,25 @@ func (a *app) scrobbler(ctx context.Context, src *nuvio.Client, st *store.Store)
 			wg.Add(1)
 			go func() { defer wg.Done(); s.Run(ctx) }()
 		}
-		r := &scrobble.Route{Name: b.Name, Allowed: exclusive(src, b), Identify: e.Identify}
+		r := &scrobble.Route{Name: b.Name, Allowed: exclusive(src, b), Identify: a.remember(e, st)}
 		targets[b.Name] = func(ev addon.Event) { s.Receive(r, ev) }
 	}
 	return func(e addon.Event) { targets[e.Binding](e) }, func() { cancel(); wg.Wait() }
+}
+
+// remember keeps which content ID the app uses for each title played, so that
+// the title can be found when SIMKL reports it as watched (ADR-0016).
+func (a *app) remember(e *sync.Engine, st *store.Store) func(context.Context, string, string) (simkl.Play, domain.Reason, error) {
+	return func(ctx context.Context, typ, id string) (simkl.Play, domain.Reason, error) {
+		p, reason, err := e.Identify(ctx, typ, id)
+		if err == nil && reason == "" && a.cfg.ReverseMode != config.ReverseOff {
+			play := store.Play{ContentID: mapping.ParseVideo(typ, id).ContentID, ContentType: typ, SimklID: p.SimklID}
+			if err := st.SavePlay(ctx, e.Binding.ID(), play); err != nil {
+				a.log.Warn("título em reprodução não registrado", "error", err)
+			}
+		}
+		return p, reason, err
+	}
 }
 
 // exclusive fails unless the bound profile is still the same one and nobody

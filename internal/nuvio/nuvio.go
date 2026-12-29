@@ -193,7 +193,8 @@ func (c *Client) rpc(ctx context.Context, name string, params, into any) error {
 		if err != nil {
 			return err
 		}
-		// Every RPC used here only reads, so repeating it is safe.
+		// Every RPC used here only reads, or writes the same rows again, so
+		// repeating it is safe.
 		resp, err := c.http.Do(ctx, httpx.Request{
 			Op: name, Method: http.MethodPost, URL: c.base + "/rest/v1/rpc/" + name,
 			Header:      http.Header{"Apikey": {c.key}, "Authorization": {"Bearer " + s.access}},
@@ -205,6 +206,9 @@ func (c *Client) rpc(ctx context.Context, name string, params, into any) error {
 		}
 		if err != nil {
 			return err
+		}
+		if resp.Status == http.StatusNoContent {
+			return nil
 		}
 		return c.http.Decode(name, resp.Body, into)
 	}

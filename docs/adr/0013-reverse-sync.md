@@ -1,5 +1,5 @@
 # ADR-0013: Não sincronizar do SIMKL para o Nuvio por enquanto
-- Estado: Aceito
+- Estado: Substituído pelo [ADR-0016](0016-reverse-additions.md)
 - Data: 2026-12-29
 - Responsáveis: mantenedor (aprovado em 2026-12-29)
 - Relacionados: [ADR-0003](0003-sync-semantics.md) (sentido único), [ADR-0006](0006-identity.md)

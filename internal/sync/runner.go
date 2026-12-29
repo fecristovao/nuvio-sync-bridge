@@ -14,7 +14,9 @@ import (
 const (
 	cycleTimeout = 15 * time.Minute
 	maxBackoff   = time.Hour
-	beatMargin   = time.Minute
+	// reverseInterval spaces the question "did anything change at SIMKL?".
+	reverseInterval = 15 * time.Minute
+	beatMargin      = time.Minute
 )
 
 // Runner repeats cycles for every binding until its context ends.
@@ -37,6 +39,8 @@ type schedule struct {
 
 	failingSince time.Time
 	alerted      bool // the last message said it was failing
+
+	nextReverse time.Time
 }
 
 // Run returns nil on a clean shutdown.
@@ -58,6 +62,13 @@ func (r *Runner) Run(ctx context.Context) error {
 				return nil
 			}
 			plan[i] = r.after(r.alert(ctx, e, plan[i], err), err)
+			if err == nil && !r.Now().Before(plan[i].nextReverse) && e.ReverseMode != "" && e.ReverseMode != config.ReverseOff {
+				if err := r.Beat(r.Now().Add(cycleTimeout + writeDeadline + beatMargin)); err != nil {
+					return err
+				}
+				wait := max(reverseInterval, httpx.RetryAfter(r.reverse(ctx, e)))
+				plan[i].nextReverse = r.Now().Add(wait)
+			}
 		}
 		wake := plan[0].next
 		for _, s := range plan[1:] {
@@ -117,6 +128,31 @@ func (r *Runner) alert(ctx context.Context, e *Engine, s schedule, err error) sc
 	}
 	s.alerted = err != nil
 	return s
+}
+
+// reverse never counts as a failure of the normal sync, which does not need it.
+func (r *Runner) reverse(ctx context.Context, e *Engine) error {
+	ctx, cancel := context.WithTimeout(ctx, cycleTimeout)
+	defer cancel()
+	log := r.Log.With("binding", e.Binding.Name)
+	apply := e.ReverseMode == config.ReverseSend && e.Mode != config.Preview
+	rep, err := e.Reverse(ctx, ReverseOptions{Apply: apply, Loop: true})
+	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			log.Warn("SIMKL para o Nuvio falhou; será tentado de novo", "error", err)
+		}
+		return err
+	}
+	switch {
+	case rep.Started:
+		log.Info("SIMKL para o Nuvio: ponto de partida criado; o que é anterior não será levado")
+	case !rep.Unchanged:
+		for _, a := range rep.Planned {
+			log.Info("SIMKL para o Nuvio", "item", a.Key, "simkl_id", a.SimklID, "watched_at", a.WatchedAt.Format(time.RFC3339), "written", apply)
+		}
+		log.Info("SIMKL para o Nuvio: verificado", "apply", apply, "planned", len(rep.Planned), "written", rep.Written, "remaining", rep.Remaining, "skipped", rep.Skipped)
+	}
+	return nil
 }
 
 func (r *Runner) once(ctx context.Context, e *Engine) error {

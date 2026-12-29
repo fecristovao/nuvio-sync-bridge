@@ -148,3 +148,9 @@ Em produção, no mesmo dia: 5 filmes e 1 episódio marcados na TV, sem o SIMKL 
 Escrita de anime, no mesmo dia, autorizada pelo mantenedor: `/sync/history` com `anime[]`, `ids.simkl` e um item em `episodes[]`. A releitura imediata o mostrou assistido na temporada 1, e nenhum outro episódio do título mudou.
 
 **Ainda não observado**: renovação de sessão nos dois serviços, `Location` de título não encontrado, estabilidade do UUID após editar um perfil.
+
+## Do SIMKL para o Nuvio
+- SOURCE_VERIFIED: a RPC `sync_push_watched_items(p_items, p_profile_id)` do Nuvio recebe `content_id`, `content_type`, `title`, `season`, `episode` e `watched_at` (ms). Se a chave existe, **substitui** data, título e tipo. Repetir a mesma escrita não muda nada.
+- Documentado pelo SIMKL: `GET /sync/activities` traz em `all` o instante da última mudança. `GET /sync/all-items?date_from=<all salvo>&extended=full&episode_watched_at=yes&include_all_episodes=original` traz só os títulos mudados depois dele. O instante é lido **antes** da busca e salvo só se tudo der certo. Remoções não aparecem.
+- `original` traz só episódios com registro próprio. Uma série marcada inteira de uma vez pode vir sem eles, e então nada é levado ao Nuvio.
+- UNVERIFIED: a escrita na API hospedada do Nuvio.
