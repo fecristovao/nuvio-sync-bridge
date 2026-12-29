@@ -12,4 +12,4 @@ Use ADRs curtos, numerados e versionados. Estados: Proposto, Aceito, Rejeitado, 
 | [0006](0006-identity.md) | Associação de perfis e IDs | Aceito |
 | [0007](0007-sqlite-state.md) | Estado em SQLite (substitui o 0004) | Aceito |
 | [0008](0008-native-simkl.md) | Worker mantido apesar do SIMKL nativo do Nuvio | Aceito |
-| [0009](0009-anime-kitsu.md) | Sincronizar anime identificado pelo Kitsu | Aceito, não implementado |
+| [0009](0009-anime-kitsu.md) | Sincronizar anime identificado pelo Kitsu | Aceito |

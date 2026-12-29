@@ -1,6 +1,8 @@
 # Validação em produção
 
-Marque um teste como aprovado somente depois de executá-lo. Use títulos **nunca assistidos**, que não sejam anime, com o SIMKL nativo desconectado no aparelho. Confira sempre em simkl.com e com `b status`.
+Marque um teste como aprovado somente depois de executá-lo. Use títulos **nunca assistidos**, que não sejam anime ([roteiro próprio](anime-validation.md)), com o SIMKL nativo desconectado no aparelho. Confira sempre em simkl.com e com `b status`.
+
+Já comprovado na VPS em 2026-12-29, com a `v0.1.0-rc.1`, segundo o mantenedor: contêiner saudável, `doctor` sem falhas e simulação do histórico completo. Isso **não** aprova nenhum teste abaixo.
 
 | # | Teste | Como | Esperado | Resultado |
 |---|---|---|---|---|

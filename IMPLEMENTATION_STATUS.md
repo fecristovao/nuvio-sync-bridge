@@ -1,8 +1,8 @@
 # Status da implementação
 
-Atualizado em 2026-12-29. O último commit relevante é o topo da `main` (`git log`).
+Atualizado em 2026-12-29. Branch `feat/anime-kitsu`, a partir da `main` em `4baa67a`. Em produção: `v0.1.0-rc.1`.
 
-**Fase atual: 6, em andamento.** O hardening terminou. Em 2026-12-29, a leitura real funcionou nas duas APIs e **um** episódio foi gravado e confirmado no SIMKL. O worker contínuo rodou e reiniciou sem reenviar.
+**Fase atual: 7.** O bridge está instalado na VPS e o suporte a anime está implementado, **sem validação real**. A Fase 6 segue aberta: falta comprovar a sincronização contínua em produção.
 
 | Fase | Situação |
 |---|---|
@@ -10,8 +10,23 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main` (`git l
 | 6.1 Hardening | Concluído |
 | 6.2 Leitura real | Aprovada ([evidências](docs/api-contracts.md#validação-ao-vivo)) |
 | 6.3 Primeira escrita real | Um episódio gravado e confirmado por releitura; repetição não reenviou. Conferido no site pelo mantenedor. Worker contínuo reiniciado com `docker restart`: 0 reenvios ([roteiro](docs/live-validation.md), etapa C) |
-| 6.4 Deploy | Pré-lançamento [`v0.1.0-rc.1`](https://github.com/fecristovao/nuvio-sync-bridge/releases/tag/v0.1.0-rc.1) publicado com CI verde; imagem baixada sem login e executada. Preparado: [roteiro](docs/deployment.md) e [operação](docs/operations.md). **Não executado**; a escrita na VPS exige autorização |
-| 6.5 Validação em produção | Não iniciada: [testes](docs/production-validation.md) |
+| 6.4 Deploy | `v0.1.0-rc.1` [publicada](https://github.com/fecristovao/nuvio-sync-bridge/releases/tag/v0.1.0-rc.1) e instalada na VPS, [dentro da stack existente](docs/deployment.md#alternativa-dentro-de-uma-stack-existente). `doctor` sem falhas |
+| 6.5 Validação em produção | Em aberto: [testes](docs/production-validation.md). Baseline e `future-only` na VPS: **a confirmar** |
+| 7 Anime do Kitsu | Código e testes locais prontos. [Validação real](docs/anime-validation.md) não iniciada |
+
+## Evidências da VPS
+Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento, integridade, Nuvio (quatro perfis, histórico completo) e SIMKL sem falhas.
+
+| Simulação | Itens |
+|---|---|
+| Candidatos | 1.844 |
+| Já no SIMKL | 167 |
+| Planejados | 33 |
+| Adiados pelo limite por ciclo | 1.240 |
+| `anime_unmapped` | 403 |
+| `missing_episode` | 1 |
+
+O histórico inteiro aparecer como candidato indica que, **naquele momento, não havia baseline na VPS**, ou que o modo era `backfill`.
 
 ## Hardening
 Cada linha confirmada tem teste de regressão que falhava antes da correção (`internal/sync/hardening_test.go`, `internal/store/store_test.go`).
@@ -47,19 +62,34 @@ Contra servidores simulados (`internal/fakes`), que **não comprovam integraçã
 
 Falhas encontradas no caminho: o CI da `main` em `e9536e8` falhou por um teste que exigia tamanho exato do banco, já corrigido; e uma corrida de dados em um teste novo, também corrigida.
 
+## Testes da Fase 7, em 2026-12-29
+Também contra servidores simulados.
+
+| Verificação | Resultado |
+|---|---|
+| `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0, build da imagem | Aprovados |
+| ID inexistente, título que não é anime, ID divergente, episódio inexistente, especial, filme, outra temporada | Retidos com o motivo, sem afetar os demais itens |
+| Escrita ambígua, 429, 503 e timeout em cada chamada de anime | Recuperação sem envio duplicado |
+| Releitura em formato desconhecido | Anime retido, sem novo envio |
+| Volume criado pela imagem publicada `0.1.0-rc.1` → versão nova → `rc.1` → versão nova | Baseline preservada; cada item enviado uma vez; sem mudança no banco |
+
 ## Contratos
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Executar o [deploy](docs/deployment.md) em `preview` e autorizar `future-only`.
-2. Histórico antigo: decidir depois. A simulação de backfill não cobriu tudo; na parte avaliada, quase tudo já está no SIMKL.
+1. Confirmar se a baseline foi criada na VPS e qual é o `SYNC_MODE` atual.
+2. Autorizar a [leitura real dos animes](docs/anime-validation.md), depois uma única escrita.
+3. Autorizar merge e publicação da `v0.1.0-rc.2` ([notas propostas](docs/releases/v0.1.0-rc.2.md)).
+4. Histórico antigo: decidir depois.
 
 ## Riscos e limitações
-- Anime e especiais ficam pendentes. O anime do Kitsu tem solução aprovada (ADR-0009), ainda não implementada. Reassistidas não são enviadas.
+- Especiais, filmes de anime e anime sem ID do Kitsu ficam pendentes. Reassistidas não são enviadas.
+- Anime: se o Kitsu e o SIMKL dividirem um título de formas diferentes e o número existir nos dois, o episódio errado pode passar. Só a conferência de títulos conhecidos mostra isso.
+- Instalação na stack existente: risco de apagar o volume e de compartilhar segredos por `env_file` ([detalhes](docs/deployment.md#alternativa-dentro-de-uma-stack-existente)).
 - A numeração de origem do Nuvio não é informada na linha. Se o addon usar uma ordem diferente da do TMDB, um episódio trocado pode passar. Conferir na validação real.
 - Exigir ligação com o TMDB pode reter episódios legítimos, principalmente recém-lançados. A proporção só será conhecida com dados reais.
 - Entre a última conferência do perfil e a escrita resta uma janela de milissegundos, que a API não permite eliminar.
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Deploy assistido em `preview`. Depois da validação em produção, implementar o [ADR-0009](docs/adr/0009-anime-kitsu.md).
+Confirmar o estado da VPS e executar a etapa A de [anime-validation.md](docs/anime-validation.md). Depois: [roadmap](docs/ROADMAP.md).

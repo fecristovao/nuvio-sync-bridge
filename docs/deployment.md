@@ -79,5 +79,20 @@ Só com autorização. Troque para `SYNC_MODE=future-only` no Dokploy e faça **
 
 **Não** configure `backfill`: ele enviaria o histórico antigo.
 
+## Alternativa: dentro de uma stack existente
+É a instalação em uso, conforme relato do mantenedor: o bridge é mais um serviço do Compose que já existia, com volume criado pelo próprio Compose, limites de 128 MB e 0,5 CPU, variáveis `BRIDGE_…` no Dokploy e autorização SIMKL feita na VPS, sem migrar o estado local.
+
+O prefixo existe só no Dokploy. O contêiner precisa receber os nomes originais, por exemplo `NUVIO_EMAIL: ${BRIDGE_NUVIO_EMAIL}`.
+
+| Risco | Efeito | Como reduzir |
+|---|---|---|
+| Volume gerenciado pelo Compose | `docker compose down -v`, apagar o serviço com os volumes ou *Deploy with fresh volumes* apagam baseline e autorização. Mudar o nome do projeto cria outro volume, vazio | [Backup](operations.md#backup) antes de mexer na stack. Sem baseline, `future-only` para e não grava |
+| `env_file` comum | Todo serviço que o usa recebe a senha do Nuvio, e o bridge recebe os segredos dos outros | Listar em `environment:` só as variáveis de cada serviço e não usar `env_file` no bridge. Conferir os **nomes**, sem valores, com o comando abaixo |
+| Baseline criada na VPS | O que foi assistido antes dela conta como antigo | Conferir os itens do intervalo e enviar com `--only`, se faltarem |
+
+```sh
+docker inspect CONTEINER -f '{{range .Config.Env}}{{println .}}{{end}}' | cut -d= -f1
+```
+
 ## Desistir
 Mude para `SYNC_MODE=preview` ou pare o serviço no Dokploy. O volume local `nsb-live` permite voltar ao PC, desde que o da VPS esteja parado. Itens gravados nesse meio-tempo são reconhecidos no SIMKL, sem reenvio. Apague `nsb-live` só depois da validação em produção.
