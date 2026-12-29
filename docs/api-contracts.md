@@ -105,4 +105,10 @@ SOURCE_VERIFIED em N2 (`data/simkl/`, `core/tracking/`) e no NuvioMobile `84ce1e
 - SIMKL: device flow, `/users/settings`, `/redirect` por IMDb para série, `/tv/{id}`, `/tv/episodes/{id}` e `/sync/watched` com `{"ids":{…}}`, inclusive o estado por episódio.
 - Nos episódios avaliados até aqui, uma parte do histórico, nenhum foi retido por numeração.
 
-**Ainda não observado**: renovação de sessão nos dois serviços, `/sync/history`, `Location` de título não encontrado, estabilidade do UUID após editar um perfil.
+Primeira escrita, no mesmo dia, executada pelo mantenedor:
+- `/sync/history` com um episódio, por ID do SIMKL, temporada, número e `watched_at`. A releitura imediata em `/sync/watched` já o mostrou como assistido.
+- O episódio foi assistido após a baseline, apareceu no Nuvio Sync em um único perfil e foi o único item planejado.
+- Repetir o comando foi recusado pelo estado local, sem novo envio. Isso **não** testa como o SIMKL trata um envio duplicado.
+- Filme no Nuvio: `content_type` `movie`, sem temporada nem episódio.
+
+**Ainda não observado**: renovação de sessão nos dois serviços, gravação de filme, data exibida no site, `Location` de título não encontrado, estabilidade do UUID após editar um perfil.
