@@ -129,7 +129,7 @@ Leitura de anime, no mesmo dia, autorizada pelo mantenedor e executada no PC com
 - Anime dividido, só no catálogo público: os IDs do Kitsu da segunda e da quarta partes de um título levaram cada um à sua parte no SIMKL.
 - Amostra pequena: o histórico não inclui título parcialmente assistido nem parte 2 em diante de um anime dividido.
 
-Em produção, no mesmo dia: 5 filmes e 1 episódio marcados na TV, sem o SIMKL nativo, foram gravados pelo worker e confirmados por releitura. A data no site não foi conferida.
+Em produção, no mesmo dia: 5 filmes e 1 episódio marcados na TV, sem o SIMKL nativo, foram gravados pelo worker e confirmados por releitura. O mantenedor conferiu as datas no site.
 
 Escrita de anime, no mesmo dia, autorizada pelo mantenedor: `/sync/history` com `anime[]`, `ids.simkl` e um item em `episodes[]`. A releitura imediata o mostrou assistido na temporada 1, e nenhum outro episódio do título mudou.
 

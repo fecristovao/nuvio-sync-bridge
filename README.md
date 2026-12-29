@@ -6,7 +6,7 @@ Envia ao [SIMKL](https://simkl.com) os filmes e episódios que você termina de 
 
 Os aplicativos do Nuvio já se conectam ao SIMKL, mas é preciso configurar cada TV, celular e computador. O bridge roda em um servidor e faz isso **uma vez só**: basta o aparelho estar conectado à sua conta do Nuvio.
 
-> **Pré-lançamento.** O caminho completo já funcionou com contas reais, mas com um único episódio. O que foi e o que não foi testado está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Projeto independente, sem vínculo com o Nuvio ou o SIMKL.
+> **Pré-lançamento.** Já sincroniza filmes, séries e anime com contas reais, mas há pouco tempo. O que foi e o que não foi testado está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Projeto independente, sem vínculo com o Nuvio ou o SIMKL.
 
 ## Como funciona
 
@@ -28,7 +28,7 @@ A sincronização é só do Nuvio para o SIMKL. Na dúvida sobre um item, o brid
 | Sincroniza | Não sincroniza |
 |---|---|
 | Filmes concluídos | Progresso parcial e reassistidas |
-| Episódios concluídos, inclusive [anime](docs/adr/0010-anime-imdb.md) a partir da `rc.2`, ainda não publicada | Exclusões e listas |
+| Episódios concluídos, inclusive [anime](docs/adr/0010-anime-imdb.md) | Exclusões e listas |
 | Vários perfis, cada um com sua conta SIMKL | Especiais, filmes de anime e anime cuja numeração não pode ser confirmada |
 
 ## Começar
@@ -46,7 +46,7 @@ SIMKL_CLIENT_ID=
 2. Descubra os identificadores e autorize o SIMKL:
 
 ```sh
-b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.1 "$@"; }
+b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.2 "$@"; }
 b profiles
 b simkl-login
 ```

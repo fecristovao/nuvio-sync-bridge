@@ -1,6 +1,6 @@
 # Status da implementação
 
-Atualizado em 2026-12-29. Branch `feat/anime-kitsu`, a partir da `main` em `4baa67a`. Em produção: `v0.1.0-rc.1`.
+Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em produção: `v0.1.0-rc.1`.
 
 **Fase atual: 7.** O bridge está instalado na VPS e o suporte a anime está implementado, com leitura real aprovada e **uma** escrita real confirmada por releitura. A sincronização contínua está ativa na VPS. A Fase 6 segue aberta até concluir os testes de produção.
 
@@ -80,10 +80,9 @@ Também contra servidores simulados.
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Conferir em simkl.com a data dos filmes gravados.
-2. Conferir em simkl.com o episódio de anime gravado.
-3. Autorizar merge e publicação da `v0.1.0-rc.2` ([notas propostas](docs/releases/v0.1.0-rc.2.md)).
-4. Histórico antigo: decidir depois.
+1. Atualizar a VPS para a `v0.1.0-rc.2`, começando em `preview` ([operação](docs/operations.md#atualizar)).
+2. Concluir os [testes em produção](docs/production-validation.md).
+3. Histórico antigo: decidir depois.
 
 ## Riscos e limitações
 - Ficam pendentes: especiais, filmes de anime e, com ID do IMDb, partes seguintes de animes divididos e a maior parte dos de numeração contínua. Reassistidas não são enviadas.
@@ -95,4 +94,4 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Com a conferência no site e autorização, merge e `v0.1.0-rc.2`. Depois, atualizar a VPS em `preview` ([operação](docs/operations.md#atualizar)) e seguir o [roadmap](docs/ROADMAP.md).
+Atualizar a VPS em `preview`, conferir os 37 itens de anime planejados e, com autorização, voltar para `future-only`. Depois: [roadmap](docs/ROADMAP.md).

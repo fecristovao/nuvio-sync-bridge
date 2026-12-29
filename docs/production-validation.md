@@ -10,7 +10,7 @@ Também comprovado: baseline criada, `future-only` ativo e 6 itens novos (5 film
 |---|---|---|---|---|
 | 1 | Episódio na TV, automático | Assistir até o fim e não executar nada | No SIMKL em até um intervalo, após o Nuvio enviar | Aprovado em 2026-12-29: gravado e confirmado no ciclo seguinte, 12 s após a marcação |
 | 2 | Episódio no PC | Idem | Idem | Pendente |
-| 3 | Filme | Idem | Idem, com a data certa | Parcial: 5 filmes gravados e confirmados sozinhos (`written` 4 e 1 nos logs). Falta conferir a data no site |
+| 3 | Filme | Idem | Idem, com a data certa | Aprovado em 2026-12-29: 5 filmes gravados e confirmados sozinhos; datas conferidas no site pelo mantenedor |
 | 4 | Perfil sem vínculo | Assistir em outro perfil | Nada muda no SIMKL | Pendente |
 | 5 | Reinício do contêiner | *Restart* no Dokploy | `written` 0 e nenhum item repetido | Pendente |
 | 6 | Reinício da VPS | Em horário combinado, pois afeta os outros serviços | O worker volta sozinho | Pendente |
