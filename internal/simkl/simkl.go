@@ -171,8 +171,11 @@ var titlePath = regexp.MustCompile(`^/(movies|tv|anime)/([1-9][0-9]{0,17})(/|$)`
 // An empty Catalog means SIMKL did not return a title page.
 func (c *Client) Resolve(ctx context.Context, ref domain.TitleRef) (domain.Title, error) {
 	q := url.Values{"to": {"simkl"}, ref.Provider: {ref.ID}, "type": {"movie"}}
-	if ref.Kind == domain.Episode {
+	switch ref.Kind {
+	case domain.Episode:
 		q.Set("type", "tv")
+	case domain.Anime:
+		q.Set("type", "anime")
 	}
 	resp, err := c.http.Do(ctx, httpx.Request{Op: "redirect", Method: http.MethodGet, URL: c.url("/redirect", q), Idempotent: true})
 	var he *httpx.Error
@@ -208,27 +211,39 @@ func (c *Client) catalog(ctx context.Context, op, path string, into any) error {
 
 // ShowID returns the ID a show declares at a provider, or "" when it has none.
 func (c *Client) ShowID(ctx context.Context, simklID int64, provider string) (string, error) {
-	const op = "tv/detail"
+	id, _, err := c.detail(ctx, "tv", simklID, provider)
+	return id, err
+}
+
+// AnimeDetail returns the ID an anime declares at a provider and its format,
+// such as tv, ova or movie. Either is "" when SIMKL has none.
+func (c *Client) AnimeDetail(ctx context.Context, simklID int64, provider string) (id, format string, err error) {
+	return c.detail(ctx, "anime", simklID, provider)
+}
+
+func (c *Client) detail(ctx context.Context, section string, simklID int64, provider string) (id, format string, err error) {
+	op := section + "/detail"
 	var raw json.RawMessage
-	if err := c.catalog(ctx, op, "/tv/"+strconv.FormatInt(simklID, 10), &raw); err != nil {
-		return "", err
+	if err := c.catalog(ctx, op, "/"+section+"/"+strconv.FormatInt(simklID, 10), &raw); err != nil {
+		return "", "", err
 	}
 	if string(raw) == "[]" { // documented reply for an unknown ID
-		return "", nil
+		return "", "", nil
 	}
 	var out struct {
-		IDs map[string]any `json:"ids"`
+		IDs    map[string]any `json:"ids"`
+		Format string         `json:"anime_type"`
 	}
 	if err := c.http.Decode(op, raw, &out); err != nil {
-		return "", err
+		return "", "", err
 	}
-	switch id := out.IDs[provider].(type) {
+	switch v := out.IDs[provider].(type) {
 	case nil:
-		return "", nil
+		return "", out.Format, nil
 	case string:
-		return id, nil
+		return v, out.Format, nil
 	}
-	return "", c.http.ContractError(op, "ID externo não é texto")
+	return "", "", c.http.ContractError(op, "ID externo não é texto")
 }
 
 // EpisodeRef is a season and episode pair.
@@ -264,6 +279,47 @@ func (c *Client) Episodes(ctx context.Context, simklID int64) (map[EpisodeRef]*E
 	return out, nil
 }
 
+// AnimeEpisode is an episode in SIMKL's flat numbering, with the numbers other
+// catalogs give it, or nil when SIMKL links none.
+type AnimeEpisode struct {
+	Number     int
+	Special    bool
+	TMDB, TVDB *EpisodeRef
+}
+
+// AnimeEpisodes lists an anime's episodes and specials.
+func (c *Client) AnimeEpisodes(ctx context.Context, simklID int64) ([]AnimeEpisode, error) {
+	const op = "anime/episodes"
+	type pair struct {
+		Season  *int `json:"season"`
+		Episode *int `json:"episode"`
+	}
+	ref := func(p *pair) *EpisodeRef {
+		if p == nil || p.Season == nil || p.Episode == nil {
+			return nil
+		}
+		return &EpisodeRef{*p.Season, *p.Episode}
+	}
+	var rows []struct {
+		Season  *int   `json:"season"`
+		Episode *int   `json:"episode"`
+		Type    string `json:"type"`
+		TMDB    *pair  `json:"tmdb"`
+		TVDB    *pair  `json:"tvdb"`
+	}
+	if err := c.catalog(ctx, op, "/anime/episodes/"+strconv.FormatInt(simklID, 10), &rows); err != nil {
+		return nil, err
+	}
+	out := make([]AnimeEpisode, 0, len(rows))
+	for _, r := range rows {
+		regular := r.Type == "episode" && (r.Season == nil || *r.Season == 1)
+		if r.Episode != nil && (regular || r.Type == "special") {
+			out = append(out, AnimeEpisode{Number: *r.Episode, Special: !regular, TMDB: ref(r.TMDB), TVDB: ref(r.TVDB)})
+		}
+	}
+	return out, nil
+}
+
 // Lookup asks for the watch state of one title.
 type Lookup struct {
 	SimklID int64
@@ -275,7 +331,15 @@ type WatchState struct {
 	Found    bool
 	Movie    bool
 	Episodes map[EpisodeRef]bool
+	// Unclear is set for an anime reported in a shape nobody documented, so
+	// that "not watched" cannot be concluded from it.
+	Unclear bool
+	listed  map[int]bool
 }
+
+// Lists reports whether an anime episode appears in the answer, watched or not.
+// A title outside the library may come without any episode.
+func (s WatchState) Lists(episode int) bool { return len(s.listed) == 0 || s.listed[episode] }
 
 // Watched reports the user's state for up to LookupLimit titles, in order.
 // It is a POST but changes nothing.
@@ -294,8 +358,11 @@ func (c *Client) Watched(ctx context.Context, titles []Lookup) ([]WatchState, er
 	req := make([]item, len(titles))
 	for i, t := range titles {
 		req[i] = item{IDs: ids{t.SimklID}, Type: "movie"}
-		if t.Kind == domain.Episode {
+		switch t.Kind {
+		case domain.Episode:
 			req[i].Type = "show"
+		case domain.Anime:
+			req[i].Type = "anime"
 		}
 	}
 	body, err := json.Marshal(req)
@@ -335,6 +402,10 @@ func (c *Client) Watched(ctx context.Context, titles []Lookup) ([]WatchState, er
 		}
 		inLibrary, ok := r.Result.(bool)
 		if !ok || r.Simkl != titles[i].SimklID {
+			if titles[i].Kind == domain.Anime {
+				out[i] = WatchState{Found: true, Unclear: true}
+				continue
+			}
 			return nil, c.http.ContractError(op, "resultado não corresponde ao título consultado")
 		}
 		s := WatchState{Found: true, Episodes: map[EpisodeRef]bool{}}
@@ -342,6 +413,29 @@ func (c *Client) Watched(ctx context.Context, titles []Lookup) ([]WatchState, er
 		// Being in the library without a breakdown would look like "nothing watched".
 		if titles[i].Kind == domain.Episode && inLibrary && r.Seasons == nil {
 			return nil, c.http.ContractError(op, "série na biblioteca sem lista de episódios")
+		}
+		// The season SIMKL reports for anime is documented only elsewhere, as 1.
+		// Anything else holds the anime, without stopping movies and shows.
+		if titles[i].Kind == domain.Anime {
+			s.Unclear = inLibrary && r.Seasons == nil
+			s.listed = map[int]bool{}
+			for _, season := range r.Seasons {
+				if season.Number != nil && *season.Number == 0 {
+					continue // specials
+				}
+				for _, ep := range season.Episodes {
+					if season.Number == nil || *season.Number != 1 || ep.Number == nil || ep.Watched == nil {
+						s.Unclear = true
+						continue
+					}
+					s.listed[*ep.Number] = true
+					if *ep.Watched {
+						s.Episodes[EpisodeRef{1, *ep.Number}] = true
+					}
+				}
+			}
+			out[i] = s
+			continue
 		}
 		for _, season := range r.Seasons {
 			for _, ep := range season.Episodes {
@@ -389,13 +483,18 @@ type historyShow struct {
 	IDs     ids              `json:"ids"`
 	Seasons []*historySeason `json:"seasons"`
 }
+type historyAnime struct {
+	IDs      ids              `json:"ids"`
+	Episodes []historyEpisode `json:"episodes"`
+}
 type historyMovie struct {
 	IDs       ids    `json:"ids"`
 	WatchedAt string `json:"watched_at"`
 }
 type historyBody struct {
-	Movies []historyMovie `json:"movies,omitempty"`
-	Shows  []*historyShow `json:"shows,omitempty"`
+	Movies []historyMovie  `json:"movies,omitempty"`
+	Shows  []*historyShow  `json:"shows,omitempty"`
+	Anime  []*historyAnime `json:"anime,omitempty"`
 }
 
 // buildHistory groups watches. A show without episodes would mark the whole
@@ -403,6 +502,7 @@ type historyBody struct {
 func buildHistory(ws []Watch) (*historyBody, error) {
 	b := &historyBody{}
 	shows := map[int64]*historyShow{}
+	animes := map[int64]*historyAnime{}
 	seasons := map[[2]int64]*historySeason{}
 	for _, w := range ws {
 		if w.SimklID <= 0 || w.WatchedAt.IsZero() {
@@ -411,6 +511,16 @@ func buildHistory(ws []Watch) (*historyBody, error) {
 		at := w.WatchedAt.UTC().Format(time.RFC3339)
 		if w.Kind == domain.Movie {
 			b.Movies = append(b.Movies, historyMovie{IDs: ids{w.SimklID}, WatchedAt: at})
+			continue
+		}
+		if w.Kind == domain.Anime && w.Season == 1 && w.Episode >= 1 {
+			a := animes[w.SimklID]
+			if a == nil {
+				a = &historyAnime{IDs: ids{w.SimklID}}
+				animes[w.SimklID] = a
+				b.Anime = append(b.Anime, a)
+			}
+			a.Episodes = append(a.Episodes, historyEpisode{Number: w.Episode, WatchedAt: at})
 			continue
 		}
 		if w.Kind != domain.Episode || w.Season < 0 || w.Episode < 1 {

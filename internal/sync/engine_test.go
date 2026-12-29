@@ -339,13 +339,13 @@ func TestUncertainItemsAreHeld(t *testing.T) {
 	w.n.Add(
 		fakes.Ep("tt0000020", 1, 1, at), fakes.Ep("tt0000021", 1, 3, at), fakes.Ep("tmdb:74321", 1, 1, at),
 		fakes.Movie("tt0000023", at), fakes.Movie("tt9999999", at), fakes.Ep("tt0000010", 1, 9, at),
-		fakes.Ep("tt0000010", 0, 1, at), fakes.Ep("kitsu:1", 1, 1, at), fakes.Movie("tt0000001", time.UnixMilli(0)),
+		fakes.Ep("tt0000010", 0, 1, at), fakes.Ep("mal:1", 1, 1, at), fakes.Movie("tt0000001", time.UnixMilli(0)),
 		fakes.Ep("tmdb:1000", 1, 2, at), // the only certain one
 	)
 	e := w.engine(config.Backfill)
 	rep := w.cycle(e, apply)
 	want := map[domain.Reason]int{
-		domain.ReasonAnime: 2, domain.ReasonNumberingDiverges: 1, domain.ReasonIDMismatch: 1, domain.ReasonTypeMismatch: 1,
+		domain.ReasonAnime: 1, domain.ReasonNumberingDiverges: 1, domain.ReasonIDMismatch: 2, domain.ReasonTypeMismatch: 1,
 		domain.ReasonTitleUnresolved: 1, domain.ReasonEpisodeUnknown: 1, domain.ReasonSpecial: 1, domain.ReasonUnknownDate: 1,
 	}
 	if rep.Written != 1 || fmt.Sprint(rep.Held) != fmt.Sprint(want) {

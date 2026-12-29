@@ -6,7 +6,7 @@ Envia ao [SIMKL](https://simkl.com) os filmes e episódios que você termina de 
 
 Os aplicativos do Nuvio já se conectam ao SIMKL, mas é preciso configurar cada TV, celular e computador. O bridge roda em um servidor e faz isso **uma vez só**: basta o aparelho estar conectado à sua conta do Nuvio.
 
-> **Pré-lançamento.** O caminho completo já funcionou com contas reais, mas com um único episódio. O que foi e o que não foi testado está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Projeto independente, sem vínculo com o Nuvio ou o SIMKL.
+> **Pré-lançamento.** Já sincroniza filmes, séries e anime com contas reais, mas há pouco tempo. O que foi e o que não foi testado está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Projeto independente, sem vínculo com o Nuvio ou o SIMKL.
 
 ## Como funciona
 
@@ -28,8 +28,8 @@ A sincronização é só do Nuvio para o SIMKL. Na dúvida sobre um item, o brid
 | Sincroniza | Não sincroniza |
 |---|---|
 | Filmes concluídos | Progresso parcial e reassistidas |
-| Episódios concluídos | Exclusões e listas |
-| Vários perfis, cada um com sua conta SIMKL | Anime e especiais ([anime está planejado](docs/adr/0009-anime-kitsu.md)) |
+| Episódios concluídos, inclusive [anime](docs/adr/0010-anime-imdb.md) | Exclusões e listas |
+| Vários perfis, cada um com sua conta SIMKL | Especiais, filmes de anime e anime cuja numeração não pode ser confirmada |
 
 ## Começar
 
@@ -46,7 +46,7 @@ SIMKL_CLIENT_ID=
 2. Descubra os identificadores e autorize o SIMKL:
 
 ```sh
-b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.1 "$@"; }
+b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.2 "$@"; }
 b profiles
 b simkl-login
 ```
@@ -93,6 +93,7 @@ Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso
 | `inspect-history --profile N` | Mostra o histórico de um perfil | Não |
 | `simkl-login` | Autoriza uma conta SIMKL | Não |
 | `sync` | Simula um ciclo | Não |
+| `sync --anime` | Simula todos os animes do Kitsu, inclusive os antigos | Não |
 | `sync --apply [--only CHAVE]` | Executa um ciclo, ou envia um único item | **Sim** |
 | `run` | Roda continuamente; é o padrão da imagem | Conforme `SYNC_MODE` |
 
@@ -109,8 +110,10 @@ Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso
 | Testar com minha conta | [live-validation.md](docs/live-validation.md) |
 | Instalar no Dokploy | [deployment.md](docs/deployment.md) |
 | Adicionar perfis, atualizar, fazer backup | [operations.md](docs/operations.md) |
+| Validar o suporte a anime | [anime-validation.md](docs/anime-validation.md) |
 | Resolver um problema | [troubleshooting.md](docs/troubleshooting.md) |
 | Entender as decisões e as APIs | [ADRs](docs/adr/README.md), [contratos](docs/api-contracts.md) |
+| Ver o que vem depois | [ROADMAP.md](docs/ROADMAP.md) |
 
 ## Desenvolvimento
 Requer Go 1.27.5 ou mais novo.

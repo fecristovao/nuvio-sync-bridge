@@ -6,6 +6,8 @@ Na VPS, defina uma vez por sessão:
 b() { docker exec -it "$(docker ps -qf volume=nuvio-sync-bridge-data)" /bridge "$@"; }
 ```
 
+Em uma [stack existente](deployment.md#alternativa-dentro-de-uma-stack-existente), o volume tem outro nome. Descubra-o com `docker volume ls` e use-o no lugar de `nuvio-sync-bridge-data` em todos os comandos.
+
 ## Consultar
 | Comando | Mostra |
 |---|---|
@@ -13,6 +15,7 @@ b() { docker exec -it "$(docker ps -qf volume=nuvio-sync-bridge-data)" /bridge "
 | `b status --pending` | Cada item pendente, com motivo e próxima tentativa |
 | `b doctor` | Testa as integrações agora |
 | `b sync` | Simula o próximo envio |
+| `b sync --anime` | Simula todos os animes do Kitsu, inclusive os antigos. Nunca grava |
 
 O healthcheck do contêiner mede só se o worker está vivo; API fora do ar não o reinicia. Logs em JSON, no Dozzle ou no Dokploy, sem títulos nem credenciais. Erros e motivos: [troubleshooting.md](troubleshooting.md).
 
@@ -58,8 +61,12 @@ Aponte `name:` do volume no Compose para `nuvio-sync-bridge-restore` e faça **D
 
 ## Atualizar
 1. Leia as notas da versão e faça backup.
-2. Troque `BRIDGE_VERSION`, sem `latest`, e faça **Deploy**.
-3. `b version`, `b status` e `b doctor`.
+2. Mude para `SYNC_MODE=preview` e troque `BRIDGE_VERSION`, sem `latest`. Faça **Deploy**.
+3. `b version`, `b status` e `b doctor`. A baseline tem de continuar `criada`.
+4. `b sync` mostra tudo o que a versão nova enviaria.
+5. Se estiver certo, volte para `SYNC_MODE=future-only` e faça **Deploy**. O que for assistido durante a troca é enviado depois.
+
+Para gravar um único item com o worker ainda em `preview`, acrescente `-e SYNC_MODE=future-only` ao `docker exec` e use `sync --apply --only 'CHAVE'`.
 
 ## Rollback
 Volte `BRIDGE_VERSION` e faça **Deploy**. Se a versão antiga responder `versão de schema não suportada`, restaure o backup feito antes da atualização. Se o defeito estiver nas escritas, mude antes para `SYNC_MODE=preview`.

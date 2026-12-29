@@ -84,8 +84,16 @@ Base `https://api.simkl.com`. Tudo abaixo é SOURCE_VERIFIED por S1; o que já f
 ### Numeração
 - O SIMKL separa anime por cour e numera especiais por catálogo próprio. `/tv/episodes/{id}` informa também o par `tmdb` de cada episódio.
 - `tmdb: null` significa que nenhum episódio do TMDB está ligado, não que os números coincidem.
-- Política do worker: enviar só se o episódio existe no SIMKL **e** o SIMKL o liga ao mesmo número no TMDB. Sem ligação, divergência, especiais e anime ficam pendentes.
+- Política do worker: enviar só se o episódio existe no SIMKL **e** o SIMKL o liga ao mesmo número no TMDB. Sem ligação, divergência e especiais ficam pendentes. Anime segue regra própria, abaixo.
 - `ids` da série traz os IDs principais. Se o IMDb ou o TMDB informado pelo Nuvio for outro, a série fica pendente. O campo `tvdb` pode ser um slug, por isso não é comparado.
+
+### Anime
+SOURCE_VERIFIED por S1 em `/guides/anime` (Path B), `/api-reference/simkl/get-anime`, `/get-anime-episodes` e `/redirect`. Leitura e escrita observadas [ao vivo](#validação-ao-vivo).
+- `/redirect?kitsu=ID&type=anime` leva a `/anime/{id}`. IDs nativos de anime têm relação 1:1 com os títulos do SIMKL.
+- `GET /anime/{id}`: `ids.kitsu` em texto e `anime_type` (`tv`, `movie`, `ova`, `ona`, `special`, `music video` ou nulo).
+- `GET /anime/episodes/{id}`: cada episódio traz os pares `tmdb` e `tvdb` (temporada e número), usados para anime com ID do IMDb ([ADR-0010](adr/0010-anime-imdb.md)). Episódio comum **sem** `season`; especial com `type: special`, `season: 0` e número próprio, que pode repetir o de um comum.
+- Escrita: `anime[]` com `ids` e `episodes[]`, sem temporada. O servidor converte `episodes[]` em temporada 1 (`/add-to-history`).
+- Leitura: `/sync/all-items` mostra anime na temporada 1. `/sync/watched` com `type: anime` também (LIVE_VERIFIED; a documentação não traz exemplo). O worker aceita só a temporada 1 e retém o resto.
 
 ### Lacunas
 - `Location` de `/redirect` quando nada é encontrado: UNVERIFIED. Só aceitamos o formato documentado; o resto é "não resolvido".
@@ -112,4 +120,17 @@ Primeira escrita, no mesmo dia, executada pelo mantenedor:
 - O mantenedor conferiu em simkl.com o episódio e a data, sem outras marcações.
 - Filme no Nuvio: `content_type` `movie`, sem temporada nem episódio.
 
-**Ainda não observado**: renovação de sessão nos dois serviços, gravação de filme, `Location` de título não encontrado, estabilidade do UUID após editar um perfil.
+Na VPS, no mesmo dia, relatado pelo mantenedor: nova autorização SIMKL, `doctor` sem falhas, quatro perfis e simulação sobre 1.844 itens com a `v0.1.0-rc.1`.
+
+Leitura de anime, no mesmo dia, autorizada pelo mantenedor e executada no PC com `sync --anime`:
+- `/redirect?kitsu=`, `/anime/{id}`, `/anime/episodes/{id}` e `/sync/watched` responderam no formato esperado. O histórico veio na temporada 1, com todos os episódios do catálogo.
+- 403 itens, de **três** títulos: todos com correspondência válida e já assistidos no SIMKL. Nos três, as contagens do Nuvio, do catálogo e do SIMKL são iguais.
+- Controle: dois animes fora do histórico voltaram com a lista completa e nenhum episódio assistido. A leitura distingue os dois estados.
+- Anime dividido, só no catálogo público: os IDs do Kitsu da segunda e da quarta partes de um título levaram cada um à sua parte no SIMKL.
+- Amostra pequena: o histórico não inclui título parcialmente assistido nem parte 2 em diante de um anime dividido.
+
+Em produção, no mesmo dia: 5 filmes e 1 episódio marcados na TV, sem o SIMKL nativo, foram gravados pelo worker e confirmados por releitura. O mantenedor conferiu as datas no site.
+
+Escrita de anime, no mesmo dia, autorizada pelo mantenedor: `/sync/history` com `anime[]`, `ids.simkl` e um item em `episodes[]`. A releitura imediata o mostrou assistido na temporada 1, e nenhum outro episódio do título mudou.
+
+**Ainda não observado**: renovação de sessão nos dois serviços, `Location` de título não encontrado, estabilidade do UUID após editar um perfil.

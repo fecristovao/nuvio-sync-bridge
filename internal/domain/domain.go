@@ -32,17 +32,19 @@ func optional(v *int) string {
 	return strconv.Itoa(*v)
 }
 
-// Kind separates movies from episodes.
+// Kind separates movies, episodes and anime episodes.
 type Kind string
 
 const (
 	Movie   Kind = "movie"
 	Episode Kind = "episode"
+	// Anime is an episode in flat numbering, without a season (ADR-0009, ADR-0010).
+	Anime Kind = "anime"
 )
 
 // TitleRef names a movie or a show by one typed external ID.
 type TitleRef struct {
-	Provider string // imdb, tmdb, tvdb or simkl
+	Provider string // imdb, tmdb, tvdb, simkl or kitsu
 	ID       string
 	Kind     Kind
 }
@@ -59,19 +61,24 @@ type Target struct {
 type Reason string
 
 const (
-	ReasonInvalidID         Reason = "invalid_id"
-	ReasonUnsupportedID     Reason = "unsupported_id"
-	ReasonInvalidType       Reason = "invalid_type"
-	ReasonMissingEpisode    Reason = "missing_episode"
-	ReasonSpecial           Reason = "special_unmapped"
-	ReasonAnime             Reason = "anime_unmapped"
+	ReasonInvalidID      Reason = "invalid_id"
+	ReasonUnsupportedID  Reason = "unsupported_id"
+	ReasonInvalidType    Reason = "invalid_type"
+	ReasonMissingEpisode Reason = "missing_episode"
+	ReasonSpecial        Reason = "special_unmapped"
+	ReasonAnime          Reason = "anime_unmapped"
+	// ReasonAnimeSeason: only season 1 of a Kitsu title has a known meaning.
+	ReasonAnimeSeason Reason = "anime_season"
+	// ReasonAnimeFormat: a film, special or music video, not a series.
+	ReasonAnimeFormat       Reason = "anime_format"
 	ReasonUnknownDate       Reason = "unknown_date"
 	ReasonTitleUnresolved   Reason = "title_unresolved"
 	ReasonTypeMismatch      Reason = "type_mismatch"
 	ReasonIDMismatch        Reason = "id_mismatch"
 	ReasonEpisodeUnknown    Reason = "episode_unknown"
 	ReasonNumberingDiverges Reason = "numbering_divergent"
-	// ReasonNumberingUnverified: SIMKL links no TMDB episode to compare with.
+	// ReasonNumberingUnverified: SIMKL links no TMDB episode to compare with, or
+	// reports an anime in a shape whose numbering is not known.
 	ReasonNumberingUnverified Reason = "numbering_unverified"
 	// ReasonCatalogError: SIMKL answered this title in an unusable way.
 	ReasonCatalogError Reason = "catalog_error"
