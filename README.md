@@ -83,6 +83,7 @@ Para gravar de verdade, siga a [validação real](docs/live-validation.md). Para
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | [Aviso no Telegram](docs/operations.md#receber-avisos-no-telegram) quando a sincronização falha. Ainda não publicado |
 | `ALERT_URL` | | O mesmo aviso no Discord ou ntfy, em vez do Telegram. Ainda não publicado |
 | `ALERT_AFTER` | `1h` | Tempo sem sincronizar até avisar, de `5m` a `24h`. Ainda não publicado |
+| `SCROBBLE_ADDR`, `SCROBBLE_SECRET` | | [Receber play, pausa e fim](docs/scrobble.md) do Nuvio. Experimental, desligado se vazio. Ainda não publicado |
 | `PANEL_ADDR`, `PANEL_PASSWORD` | | [Painel](docs/panel.md) somente leitura, desligado se vazio |
 
 Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso com Docker secrets.
@@ -105,6 +106,7 @@ Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso
 | `sync --apply [--only CHAVE]` | Executa um ciclo, ou envia um único item | **Sim** |
 | `backup > arquivo.db` | Copia o banco com o worker em execução. A cópia contém credenciais. Ainda não publicado | Não |
 | `alert-test` | Envia um aviso de teste. Ainda não publicado | Não |
+| `addon --url URL` | Mostra o endereço do addon de cada vínculo. Ainda não publicado | Não |
 | `telegram-chat` | Mostra o `TELEGRAM_CHAT_ID` da sua conversa com o bot. Ainda não publicado | Não |
 | `run` | Roda continuamente; é o padrão da imagem | Conforme `SYNC_MODE` |
 
@@ -122,6 +124,7 @@ Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso
 | Instalar no Dokploy | [deployment.md](docs/deployment.md) |
 | Adicionar perfis, atualizar, fazer backup | [operations.md](docs/operations.md) |
 | Validar o suporte a anime | [anime-validation.md](docs/anime-validation.md) |
+| Testar o scrobble | [scrobble.md](docs/scrobble.md) |
 | Resolver um problema | [troubleshooting.md](docs/troubleshooting.md) |
 | Entender as decisões e as APIs | [ADRs](docs/adr/README.md), [contratos](docs/api-contracts.md) |
 | Ver o que vem depois | [ROADMAP.md](docs/ROADMAP.md) |

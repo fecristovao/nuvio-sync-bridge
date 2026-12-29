@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fecristovao/nuvio-sync-bridge/internal/addon"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/logging"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/panel"
 )
@@ -64,6 +65,8 @@ type Config struct {
 	TelegramToken       string // empty: no Telegram alerts
 	TelegramChat        string
 	AlertAfter          time.Duration
+	ScrobbleAddr        string // empty: playback events are not received
+	ScrobbleSecret      string
 }
 
 var (
@@ -107,6 +110,8 @@ func Load(getenv func(string) string) (*Config, error) {
 		TelegramURL:         strings.TrimRight(get("TELEGRAM_BASE_URL", "https://api.telegram.org"), "/"),
 		TelegramToken:       get("TELEGRAM_BOT_TOKEN", ""),
 		TelegramChat:        get("TELEGRAM_CHAT_ID", ""),
+		ScrobbleAddr:        get("SCROBBLE_ADDR", ""),
+		ScrobbleSecret:      get("SCROBBLE_SECRET", ""),
 	}
 
 	for name, raw := range map[string]string{"NUVIO_BASE_URL": c.NuvioBaseURL, "SIMKL_BASE_URL": c.SimklBaseURL, "TELEGRAM_BASE_URL": c.TelegramURL} {
@@ -157,6 +162,16 @@ func Load(getenv func(string) string) (*Config, error) {
 		}
 		if err := panel.CheckPassword(c.PanelPassword); err != nil {
 			errs = append(errs, fmt.Errorf("PANEL_PASSWORD: %w", err))
+		}
+	}
+	if c.ScrobbleAddr != "" {
+		if _, port, err := net.SplitHostPort(c.ScrobbleAddr); err != nil || port == "" || c.ScrobbleAddr == c.PanelAddr {
+			errs = append(errs, errors.New("SCROBBLE_ADDR deve ter o formato :8081 e ser diferente de PANEL_ADDR"))
+		}
+	}
+	if c.ScrobbleAddr != "" || c.ScrobbleSecret != "" {
+		if err := addon.CheckSecret(c.ScrobbleSecret); err != nil {
+			errs = append(errs, fmt.Errorf("SCROBBLE_SECRET: %w", err))
 		}
 	}
 	if raw := get("BRIDGE_BINDINGS", ""); raw != "" {

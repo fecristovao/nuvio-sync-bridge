@@ -123,7 +123,7 @@ func Handler(password string, load func(context.Context) (*View, error), log *sl
 }
 
 // Serve runs until ctx ends. The caller must treat an error as the loss of the
-// page only: syncing does not depend on it.
+// listener only: syncing does not depend on it.
 func Serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) error {
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
 	if err != nil {

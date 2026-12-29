@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"net/http"
 	"os"
 	"os/signal"
 	"slices"
@@ -46,6 +47,7 @@ const usage = `uso: bridge <comando> [opções]
   compare           mostra o que o SIMKL tem e o Nuvio não, sem gravar
   backup            copia o banco para a saída, com o worker em execução
   alert-test        envia um aviso de teste
+  addon --url URL   mostra o endereço do addon de cada vínculo (contém segredo)
   telegram-chat     mostra o TELEGRAM_CHAT_ID de quem escreveu para o bot
   run               executa continuamente conforme SYNC_MODE
   status            mostra o estado salvo de cada associação, sem usar a rede
@@ -109,6 +111,9 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 		cmd = func(ctx context.Context, a *app) error { return a.backup(ctx) }
 	case "alert-test":
 		cmd = func(ctx context.Context, a *app) error { return a.alertTest(ctx) }
+	case "addon":
+		base := fs.String("url", "", "domínio público do bridge, com https")
+		cmd = func(ctx context.Context, a *app) error { return a.addonURLs(ctx, *base) }
 	case "telegram-chat":
 		cmd = func(ctx context.Context, a *app) error { return a.telegramChat(ctx) }
 	case "compare":
@@ -490,18 +495,27 @@ func (a *app) run(ctx context.Context) error {
 	a.log.Info("worker iniciado", "version", version, "mode", a.cfg.Mode, "bindings", len(r.Engines), "interval", a.cfg.Interval.String())
 	defer a.log.Info("worker encerrado")
 	if a.cfg.PanelAddr != "" {
-		ctx, cancel := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			load := func(ctx context.Context) (*panel.View, error) { return a.view(ctx, st) }
-			if err := panel.Serve(ctx, a.cfg.PanelAddr, panel.Handler(a.cfg.PanelPassword, load, a.log), a.log); err != nil {
-				a.log.Error("painel indisponível; a sincronização continua", "error", err)
-			}
-		}()
-		defer func() { cancel(); <-done }() // before the store closes
+		load := func(ctx context.Context) (*panel.View, error) { return a.view(ctx, st) }
+		defer a.listen(ctx, "painel", a.cfg.PanelAddr, panel.Handler(a.cfg.PanelPassword, load, a.log))() // before the store closes
+	}
+	if a.cfg.ScrobbleAddr != "" {
+		defer a.listen(ctx, "receptor de reprodução", a.cfg.ScrobbleAddr, a.addonHandler())()
 	}
 	return r.Run(ctx)
+}
+
+// listen serves in the background until the returned function is called. A
+// failure costs only that listener: syncing goes on.
+func (a *app) listen(ctx context.Context, name, addr string, h http.Handler) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := panel.Serve(ctx, addr, h, a.log); err != nil {
+			a.log.Error(name+" indisponível; a sincronização continua", "error", err)
+		}
+	}()
+	return func() { cancel(); <-done }
 }
 
 // doctor reports every check instead of stopping at the first failure.

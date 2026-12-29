@@ -9,4 +9,4 @@ Ordem de prioridade, sem datas. O andamento fica em [IMPLEMENTATION_STATUS.md](.
 5. **Gerenciamento dinâmico de perfis e vínculos. [ADR-0012](adr/0012-dynamic-bindings.md).** `bindings` monta a linha `BRIDGE_BINDINGS`. Guardar os vínculos no banco muda a fonte de verdade e o backup.
 6. **Integrações reversas e outros trackers. [ADR-0013](adr/0013-reverse-sync.md).** O sentido inverso não será feito por enquanto; `compare` mostra a diferença. Outros trackers dependem de investigar os contratos de cada serviço. O sentido inverso exige também uma regra de conflito e proteção contra ciclos, e altera o [ADR-0003](adr/0003-sync-semantics.md).
 7. **Avisos e backup em execução. [ADR-0014](adr/0014-alerts.md).** Código pronto, sem publicação.
-8. **Scrobble. ADR [proposto](adr/0015-addon-scrobble.md).** "Assistindo agora" e retomada pelo addon, configurado uma vez. Exige endereço público com HTTPS.
+8. **Scrobble. [ADR-0015](adr/0015-addon-scrobble.md).** "Assistindo agora" e retomada pelo addon, configurado uma vez. [Etapa 1](scrobble.md), só ouvir, com código pronto. Gravar no SIMKL depende dos avisos de cada aparelho real e de nova aprovação.

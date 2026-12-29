@@ -21,7 +21,7 @@ O SHA de N3 foi confirmado como **commit** (2026-07-05) pela API do GitHub. O Ap
 | `GET https://api.nuvio.tv/.well-known/nuvio` devolve `backend_url`, `publishable_key` e `capabilities.email_password_auth=true` | LIVE_VERIFIED | HTTP 200 em 2026-12-29; N1 `docs/client-configuration.md` |
 | `POST /auth/v1/token?grant_type=password` com `{email,password}` | LIVE_VERIFIED | N3; Supabase Auth em N1 |
 | `POST /auth/v1/token?grant_type=refresh_token` com `{refresh_token}` | SOURCE_VERIFIED | N3 |
-| `POST /rest/v1/rpc/sync_pull_profiles` com `{}` | LIVE_VERIFIED | N1 `baseline.sql:2273` |
+| `POST /rest/v1/rpc/sync_pull_profiles` com `{}` | LIVE_VERIFIED; campo `uses_primary_addons` só SOURCE_VERIFIED | N1 `baseline.sql:2273` |
 | `POST /rest/v1/rpc/sync_pull_watched_items` | LIVE_VERIFIED | N1 `baseline.sql:2493`, N2, N3 |
 | `POST /rest/v1/rpc/sync_get_watched_items_delta_cursor` com `{p_profile_id}`, devolve um inteiro | LIVE_VERIFIED | N1 `baseline.sql:1996`, N2 |
 

@@ -22,6 +22,9 @@ services:
       # Painel desligado por padrão: docs/panel.md
       PANEL_ADDR: ${PANEL_ADDR:-}
       PANEL_PASSWORD: ${PANEL_PASSWORD:-}
+      # Scrobble experimental, desligado por padrão: docs/scrobble.md
+      SCROBBLE_ADDR: ${SCROBBLE_ADDR:-}
+      SCROBBLE_SECRET: ${SCROBBLE_SECRET:-}
       GOMEMLIMIT: 96MiB
     volumes:
       - bridge-data:/data

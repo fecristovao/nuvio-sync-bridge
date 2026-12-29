@@ -1,7 +1,7 @@
 # ADR-0015: Scrobble por eventos de addon do Nuvio
-- Estado: Proposto
+- Estado: Aceito para a etapa 1 (só registrar); o envio ao SIMKL depende de nova aprovação
 - Data: 2026-12-29
-- Responsáveis: aguardando decisão do mantenedor
+- Responsáveis: mantenedor (etapa 1 aprovada em 2026-12-29)
 - Relacionados: [ADR-0001](0001-architecture.md), [ADR-0003](0003-sync-semantics.md), [ADR-0008](0008-native-simkl.md), [ADR-0011](0011-admin-panel.md)
 
 ## Contexto
@@ -25,7 +25,7 @@ Um perfil não pode alimentar a conta de outro. O histórico atual não pode reg
 - **Ler o progresso do Nuvio Sync**: sem porta aberta; dá ponto de retomada com atraso, nunca "assistindo agora".
 - **Bridge como addon**: tempo real em todos os aparelhos, instalado uma vez na conta; exige endereço público com HTTPS.
 
-## Decisão proposta
+## Decisão
 O bridge como addon, opcional e desligado por padrão, com um endereço secreto por vínculo. O scrobble é só complemento: o histórico atual continua responsável por marcar como assistido.
 
 ## Consequências e trade-offs
@@ -39,6 +39,9 @@ O bridge como addon, opcional e desligado por padrão, com um endereço secreto 
 2. Depois, um título: início, pausa, retomada, busca, saída no meio e fim.
 3. Dois aparelhos ao mesmo tempo, troca de episódio, queda de rede e trava de 20 s.
 4. Nenhum item duplicado nem marcado antes da hora.
+
+## Notas de implementação
+Etapa 1 em `internal/addon`: só registra no log. O endereço de cada vínculo deriva de `SCROBBLE_SECRET` por HMAC, sem estado novo no banco. Porta separada da do painel, para que o domínio público não o exponha. `addon` avisa sobre perfis que compartilham addons, mas ainda não recusa; isso é obrigatório antes de gravar.
 
 ## Gatilhos para revisão
 Mudança no formato dos eventos ou evidência de que algum aparelho em uso não os envia.
