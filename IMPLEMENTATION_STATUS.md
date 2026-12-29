@@ -111,6 +111,20 @@ O primeiro tem teste de regressão que falhava antes da correção. Contra servi
 ## Testes das Fases 10 a 12, em 2026-12-29
 Contra servidores simulados: `gofmt`, `go vet`, `go test ./...`, `go test -race`, `govulncheck` v1.11.0 e build da imagem aprovados. Com a conta real, só leitura e em `preview`: todos os comandos do [roteiro de checkpoints](docs/checkpoints.md) deram o resultado esperado. Nada foi gravado no SIMKL nem no Nuvio.
 
+Ensaio do worker contínuo, com a imagem em contêiner de 128 MB e servidores simulados. **Não substitui** os [testes em produção](docs/production-validation.md):
+
+| Situação | Resultado |
+|---|---|
+| SIMKL fora do ar logo após a gravação, antes da confirmação | Falha registrada, contêiner saudável; confirmado depois, sem reenvio |
+| Item novo com o SIMKL fora do ar | Enviado uma vez após a volta |
+| Nuvio fora do ar, com `docker kill` | Falha registrada; recuperado sozinho após a volta |
+| Autorização do SIMKL recusada | Renovada sem intervenção |
+| `docker restart` | Nenhum reenvio |
+
+Foram 3 itens novos e 3 gravações, com 4,5 MiB de memória ao final. A renovação da sessão do Nuvio não foi exercitada aqui, pois o encerramento forçado levou a um novo login; ela tem só teste automatizado.
+
+A revisão do código achou e corrigiu um defeito: um backfill acima de `SYNC_MAX_WRITES` pedia para repetir a simulação sem fim. Agora segue em partes.
+
 ## Contratos
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
