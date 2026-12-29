@@ -193,3 +193,41 @@ func TestAnimeAnalysisIsReadOnly(t *testing.T) {
 		t.Fatal("a análise aceitou gravar")
 	}
 }
+
+func TestSelectiveBackfill(t *testing.T) {
+	r := newRig(t)
+	r.s.Catalog["imdb:tt0000002"] = fakes.Show{SimklID: 102, Catalog: "movies"}
+	r.n.Add(fakes.Movie("tt0000002", time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)))
+	r.env["SYNC_MODE"] = "future-only"
+	if _, err := r.run("sync", "--backfill"); err == nil {
+		t.Fatal("aceito sem baseline")
+	}
+	if out, err := r.run("sync", "--create-baseline"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, bad := range [][]string{
+		{"--title", "tt0000001"}, {"--apply", "--expect", "1"}, {"--backfill", "--apply"}, {"--backfill", "--expect", "1"},
+		{"--backfill", "--apply", "--expect", "2"}, // no filter
+		{"--backfill", "--only", "x"}, {"--backfill", "--anime"}, {"--backfill", "--create-baseline"}, {"--backfill", "--type", "filme"},
+		{"--backfill", "--since", "01/10/2026"}, {"--backfill", "--since", "2026-10-02", "--until", "2026-10-01"}, {"--backfill", "--title", "a,,b"},
+		{"--backfill", "--title", "tt9999999"},
+	} {
+		if out, err := r.run(append([]string{"sync"}, bad...)...); err == nil {
+			t.Errorf("aceito: %v\n%s", bad, out)
+		}
+	}
+	args := []string{"sync", "--backfill", "--since", "2026-10-01", "--until", "2026-10-01"}
+	out, err := r.run(args...)
+	if err != nil || !strings.Contains(out, "--apply --expect 1") || !strings.Contains(out, "tt0000002: 1") || strings.Contains(out, "tt0000001") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if r.s.Count("/sync/history") != 0 {
+		t.Fatal("a simulação gravou")
+	}
+	if out, err := r.run(append(args, "--apply", "--expect", "2")...); err == nil || r.s.Count("/sync/history") != 0 {
+		t.Fatalf("gravou um plano diferente: %s", out)
+	}
+	if out, err := r.run(append(args, "--apply", "--expect", "1")...); err != nil || !r.s.Has("102") || r.s.Has("101") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}

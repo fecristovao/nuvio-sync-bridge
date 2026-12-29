@@ -106,6 +106,10 @@ type Options struct {
 	Only  string // restrict to one item key
 	Anime bool   // dry run over every Kitsu item, baseline and synced included
 	Loop  bool   // unattended: skip a preview when nothing changed at Nuvio
+	// Backfill restricts the run to the old items it selects. To write them,
+	// Expect must be the number of items the dry run planned.
+	Backfill *Filter
+	Expect   int
 }
 
 // Planned is one item that is, or would be, written.
@@ -131,7 +135,7 @@ type Report struct {
 func (e *Engine) Cycle(ctx context.Context, opt Options) (*Report, error) {
 	var act store.Activity
 	rep, err := e.cycle(ctx, opt, &act)
-	for _, notARun := range []error{ErrPreviewOnly, ErrAnimeReadOnly, ErrBusy, ErrItemNotFound, context.Canceled} {
+	for _, notARun := range []error{ErrPreviewOnly, ErrAnimeReadOnly, ErrFilterRequired, ErrPlanChanged, ErrBusy, ErrItemNotFound, context.Canceled} {
 		if errors.Is(err, notARun) {
 			return rep, err
 		}
@@ -156,6 +160,9 @@ func (e *Engine) cycle(ctx context.Context, opt Options, act *store.Activity) (*
 	}
 	if opt.Apply && e.Mode == config.Preview {
 		return nil, ErrPreviewOnly
+	}
+	if opt.Apply && opt.Backfill != nil && opt.Backfill.empty() {
+		return nil, ErrFilterRequired
 	}
 	if opt.Apply {
 		release, err := e.lock(ctx)
@@ -187,7 +194,7 @@ func (e *Engine) cycle(ctx context.Context, opt Options, act *store.Activity) (*
 	act.NuvioOK = e.Now()
 	rep := &Report{Candidates: len(items), Held: map[domain.Reason]int{}, HeldKeys: map[string]domain.Reason{}}
 	if len(items) == 0 {
-		if opt.Only != "" {
+		if opt.Only != "" || opt.Backfill != nil {
 			return nil, ErrItemNotFound
 		}
 		rep.Unchanged = true
@@ -304,7 +311,7 @@ func (e *Engine) candidates(ctx context.Context, opt Options) ([]store.Item, nuv
 	if err != nil {
 		return nil, at, err
 	}
-	if e.Mode == config.FutureOnly && !b.HasBaseline && !opt.Anime {
+	if (e.Mode == config.FutureOnly || opt.Backfill != nil) && !b.HasBaseline && !opt.Anime {
 		return nil, at, ErrBaselineMissing
 	}
 
@@ -354,6 +361,12 @@ func (e *Engine) candidates(ctx context.Context, opt Options) ([]store.Item, nuv
 	for key, it := range known {
 		if opt.Anime {
 			if isKitsu(it) {
+				out = append(out, it)
+			}
+			continue
+		}
+		if opt.Backfill != nil {
+			if opt.Backfill.match(it, e.Now()) {
 				out = append(out, it)
 			}
 			continue
@@ -445,7 +458,8 @@ func (p *pass) process(ctx context.Context, items []store.Item) error {
 	if len(entries) == 0 {
 		return nil
 	}
-	if len(entries) > p.MaxWrites && !p.opt.Anime {
+	manual := p.opt.Anime || p.opt.Backfill != nil // looks at everything selected
+	if len(entries) > p.MaxWrites && !manual {
 		p.rep.Deferred += len(entries) - p.MaxWrites
 		entries = entries[:p.MaxWrites]
 	}
@@ -464,11 +478,18 @@ func (p *pass) process(ctx context.Context, items []store.Item) error {
 		return err
 	}
 	missing = p.dropTwins(missing)
+	if p.opt.Backfill != nil && len(missing) > p.MaxWrites {
+		p.rep.Deferred += len(missing) - p.MaxWrites
+		missing = missing[:p.MaxWrites]
+	}
 	for _, en := range missing {
 		p.rep.Planned = append(p.rep.Planned, Planned{Key: en.item.Key(), SimklID: en.title.SimklID, WatchedAt: en.target.WatchedAt})
 	}
 	if !p.opt.Apply {
 		return nil
+	}
+	if p.opt.Backfill != nil && len(missing) != p.opt.Expect {
+		return ErrPlanChanged
 	}
 	for start := 0; start < len(missing); start += writeBatch {
 		if err := ctx.Err(); err != nil {

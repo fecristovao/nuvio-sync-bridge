@@ -14,11 +14,13 @@ import (
 	"os/signal"
 	"slices"
 	"sort"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
 
 	"github.com/fecristovao/nuvio-sync-bridge/internal/config"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/domain"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/health"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/httpx"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/logging"
@@ -107,6 +109,12 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 		fs.StringVar(&o.only, "only", "", "sincroniza somente a chave informada, como 'tt0111161|-|-'")
 		fs.BoolVar(&o.apply, "apply", false, "grava no SIMKL; sem esta opção apenas mostra o plano")
 		fs.BoolVar(&o.anime, "anime", false, "simula todos os episódios do Kitsu, inclusive os antigos; nunca grava")
+		fs.BoolVar(&o.backfill, "backfill", false, "considera só o histórico antigo, da baseline; combine com os filtros abaixo")
+		fs.StringVar(&o.titles, "title", "", "com --backfill: IDs de títulos do Nuvio, separados por vírgula")
+		fs.StringVar(&o.kind, "type", "", "com --backfill: movie, series ou anime (só ID do Kitsu)")
+		fs.StringVar(&o.since, "since", "", "com --backfill: assistidos a partir de AAAA-MM-DD (UTC)")
+		fs.StringVar(&o.until, "until", "", "com --backfill: assistidos até AAAA-MM-DD, inclusive (UTC)")
+		fs.IntVar(&o.expect, "expect", 0, "com --backfill --apply: quantidade planejada na simulação; se mudar, nada é gravado")
 		fs.BoolVar(&o.baseline, "create-baseline", false, "marca o histórico atual como antigo; não grava no SIMKL")
 		fs.BoolVar(&o.replace, "replace-baseline", false, "com --create-baseline, substitui a baseline existente")
 		cmd = func(ctx context.Context, a *app) error { return a.sync(ctx, o) }
@@ -253,11 +261,17 @@ func (a *app) engine(b config.Binding, src sync.Source, st *store.Store) *sync.E
 }
 
 type syncOptions struct {
-	binding, only                   string
-	anime, apply, baseline, replace bool
+	binding, only                             string
+	titles, kind, since, until                string
+	expect                                    int
+	anime, apply, backfill, baseline, replace bool
 }
 
 func (a *app) sync(ctx context.Context, o syncOptions) error {
+	filter, err := o.filter()
+	if err != nil {
+		return err
+	}
 	if o.anime && (o.apply || o.baseline || o.only != "") {
 		return errors.New("--anime só simula; não combina com --apply, --only ou --create-baseline")
 	}
@@ -289,9 +303,12 @@ func (a *app) sync(ctx context.Context, o syncOptions) error {
 		fmt.Fprintf(a.out, "Baseline criada com %d itens. Nada foi gravado no SIMKL.\n", n)
 		return nil
 	}
-	rep, err := e.Cycle(ctx, sync.Options{Apply: o.apply, Only: o.only, Anime: o.anime})
+	rep, err := e.Cycle(ctx, sync.Options{Apply: o.apply, Only: o.only, Anime: o.anime, Backfill: filter, Expect: o.expect})
 	if rep != nil {
 		printReport(a.out, rep, o.apply)
+		if filter != nil {
+			printBackfill(a.out, rep, o.apply)
+		}
 		if o.anime {
 			for _, key := range slices.Sorted(maps.Keys(rep.HeldKeys)) {
 				fmt.Fprintf(a.out, "  %q retido: %s\n", key, rep.HeldKeys[key])
@@ -299,6 +316,78 @@ func (a *app) sync(ctx context.Context, o syncOptions) error {
 		}
 	}
 	return err
+}
+
+// filter reads the backfill options, or returns nil when they are not in use.
+func (o syncOptions) filter() (*sync.Filter, error) {
+	if !o.backfill {
+		if o.titles != "" || o.kind != "" || o.since != "" || o.until != "" || o.expect != 0 {
+			return nil, errors.New("--title, --type, --since, --until e --expect exigem --backfill")
+		}
+		return nil, nil
+	}
+	if o.only != "" || o.anime || o.baseline || o.replace {
+		return nil, errors.New("--backfill não combina com --only, --anime ou --create-baseline")
+	}
+	if o.apply != (o.expect > 0) {
+		return nil, errors.New("para gravar com --backfill, use --apply e --expect N juntos, com N da simulação")
+	}
+	f := &sync.Filter{}
+	if o.titles != "" {
+		for _, id := range strings.Split(o.titles, ",") {
+			if id = strings.TrimSpace(id); id == "" {
+				return nil, errors.New("--title tem um ID vazio")
+			}
+			f.Titles = append(f.Titles, id)
+		}
+	}
+	switch o.kind {
+	case "":
+	case "movie":
+		f.Kind = domain.Movie
+	case "series":
+		f.Kind = domain.Episode
+	case "anime":
+		f.Kind = domain.Anime
+	default:
+		return nil, errors.New("--type deve ser movie, series ou anime")
+	}
+	var err error
+	if o.since != "" {
+		if f.Since, err = time.Parse(time.DateOnly, o.since); err != nil {
+			return nil, errors.New("--since deve estar no formato AAAA-MM-DD")
+		}
+	}
+	if o.until != "" {
+		if f.Until, err = time.Parse(time.DateOnly, o.until); err != nil {
+			return nil, errors.New("--until deve estar no formato AAAA-MM-DD")
+		}
+		f.Until = f.Until.AddDate(0, 0, 1) // the whole day
+	}
+	if !f.Since.IsZero() && !f.Until.IsZero() && !f.Since.Before(f.Until) {
+		return nil, errors.New("--since é posterior a --until")
+	}
+	return f, nil
+}
+
+// printBackfill sums the plan by title and says how to go on.
+func printBackfill(out io.Writer, r *sync.Report, applied bool) {
+	perTitle := map[string]int{}
+	for _, p := range r.Planned {
+		id, _, _ := strings.Cut(p.Key, "|")
+		perTitle[id]++
+	}
+	if len(perTitle) > 0 {
+		fmt.Fprintln(out, "planejados por título:")
+		printCounts(out, perTitle)
+	}
+	switch {
+	case applied:
+	case r.Deferred > 0:
+		fmt.Fprintln(out, "Há itens não avaliados ou acima do limite por execução. Repita a simulação antes de gravar.")
+	case len(r.Planned) > 0:
+		fmt.Fprintf(out, "Para gravar exatamente este plano, repita com: --apply --expect %d\n", len(r.Planned))
+	}
 }
 
 func pick(bs []config.Binding, name string) (config.Binding, error) {
