@@ -67,6 +67,7 @@ type Config struct {
 	AlertAfter          time.Duration
 	ScrobbleAddr        string // empty: playback events are not received
 	ScrobbleSecret      string
+	ScrobbleMode        ScrobbleMode
 }
 
 var (
@@ -74,6 +75,15 @@ var (
 	botRE  = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
 	chatRE = regexp.MustCompile(`^-?[0-9]+$`)
 	nameRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+)
+
+// ScrobbleMode says what is done with the playback events received.
+type ScrobbleMode string
+
+const (
+	ScrobbleLog     ScrobbleMode = "log"     // only write them to the log
+	ScrobblePreview ScrobbleMode = "preview" // also log what would be sent
+	ScrobbleSend    ScrobbleMode = "send"    // send to SIMKL
 )
 
 // Load reads configuration through getenv. NAME_FILE is read when NAME is empty,
@@ -112,6 +122,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		TelegramChat:        get("TELEGRAM_CHAT_ID", ""),
 		ScrobbleAddr:        get("SCROBBLE_ADDR", ""),
 		ScrobbleSecret:      get("SCROBBLE_SECRET", ""),
+		ScrobbleMode:        ScrobbleMode(get("SCROBBLE_MODE", string(ScrobbleLog))),
 	}
 
 	for name, raw := range map[string]string{"NUVIO_BASE_URL": c.NuvioBaseURL, "SIMKL_BASE_URL": c.SimklBaseURL, "TELEGRAM_BASE_URL": c.TelegramURL} {
@@ -168,6 +179,15 @@ func Load(getenv func(string) string) (*Config, error) {
 		if _, port, err := net.SplitHostPort(c.ScrobbleAddr); err != nil || port == "" || c.ScrobbleAddr == c.PanelAddr {
 			errs = append(errs, errors.New("SCROBBLE_ADDR deve ter o formato :8081 e ser diferente de PANEL_ADDR"))
 		}
+	}
+	switch c.ScrobbleMode {
+	case ScrobbleLog:
+	case ScrobblePreview, ScrobbleSend:
+		if c.ScrobbleAddr == "" {
+			errs = append(errs, errors.New("SCROBBLE_MODE exige SCROBBLE_ADDR"))
+		}
+	default:
+		errs = append(errs, errors.New("SCROBBLE_MODE deve ser log, preview ou send"))
 	}
 	if c.ScrobbleAddr != "" || c.ScrobbleSecret != "" {
 		if err := addon.CheckSecret(c.ScrobbleSecret); err != nil {

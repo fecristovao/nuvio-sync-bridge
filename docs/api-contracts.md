@@ -74,6 +74,14 @@ Base `https://api.simkl.com`. Tudo abaixo é SOURCE_VERIFIED por S1; o que já f
 - `201` não significa sucesso: verificar `not_found`. O worker confirma relendo `/sync/watched`.
 - Repetir item já assistido não altera nada sem `allow_rewatch=yes`, que não usamos.
 
+### Scrobble
+Documentado em `/guides/scrobble` e `/api-reference/simkl/scrobble-*`; testado só com servidor simulado. UNVERIFIED ao vivo.
+- `POST /scrobble/{start|pause|stop}` com `progress` (inteiro de 0 a 100) e `movie`, `show`+`episode` ou `anime`+`episode`. Anime usa `season: 1`. Resposta 201 com `action`.
+- `stop` com `progress` ≥ 80 responde `scrobble` e marca como assistido; abaixo, `pause`. `start` finaliza a sessão anterior que passou de 80%.
+- Uma chamada por ação do usuário, nunca periódica nem ao buscar outro ponto.
+- `400 RATE_LIMIT`, em maiúsculas: trava de 20 s por usuário. `409` no `stop`: já finalizado há menos de 1 h; tratado como sucesso.
+- Repetir algo já assistido não grava nada sem `allow_rewatch`, que não usamos.
+
 ### Limites e erros
 - 10 GET/s e 1 POST/s. Cota diária por usuário: 500 (free), 1000 (PRO), 10000 (VIP); reinicia à meia-noite de Nova York. `/redirect` e catálogo não contam.
 - `/redirect` não serve para mapear catálogos: acima de 1.000–10.000 chamadas/dia o app é bloqueado.

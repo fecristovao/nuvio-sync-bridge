@@ -23,6 +23,8 @@ flowchart LR
 3. Consulta o que já está assistido e grava só o que falta, com a data original.
 4. Relê o SIMKL e só considera enviado o que ele confirma.
 
+Como opção experimental, o [scrobble](docs/scrobble.md) mostra no SIMKL o que você está assistindo e guarda o ponto em que parou. Os avisos chegam do PC (`0.1.45-beta`) e da TV (a partir da `1.2.0-beta.2`; a `1.1.1` não os envia). O envio ao SIMKL ainda não foi testado com conta real.
+
 A sincronização é só do Nuvio para o SIMKL. Na dúvida sobre um item, o bridge o retém e registra o motivo, em vez de arriscar marcar o episódio errado.
 
 | Sincroniza | Não sincroniza |
@@ -46,7 +48,7 @@ SIMKL_CLIENT_ID=
 2. Descubra os identificadores e autorize o SIMKL:
 
 ```sh
-b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.4 "$@"; }
+b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.5 "$@"; }
 b profiles
 b simkl-login
 ```
@@ -83,7 +85,8 @@ Para gravar de verdade, siga a [validação real](docs/live-validation.md). Para
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | [Aviso no Telegram](docs/operations.md#receber-avisos-no-telegram) quando a sincronização falha |
 | `ALERT_URL` | | O mesmo aviso no Discord ou ntfy, em vez do Telegram |
 | `ALERT_AFTER` | `1h` | Tempo sem sincronizar até avisar, de `5m` a `24h` |
-| `SCROBBLE_ADDR`, `SCROBBLE_SECRET` | | [Receber play, pausa e fim](docs/scrobble.md) do Nuvio. Só registra no log. Testado no PC (`0.1.45-beta`) e na TV (`1.2.0-beta.11`; a `1.1.1` não envia). Desligado se vazio |
+| `SCROBBLE_ADDR`, `SCROBBLE_SECRET` | | [Scrobble](docs/scrobble.md): receber play, pausa e fim do Nuvio. Desligado se vazio |
+| `SCROBBLE_MODE` | `log` | `log` só registra, `preview` simula, `send` envia ao SIMKL |
 | `PANEL_ADDR`, `PANEL_PASSWORD` | | [Painel](docs/panel.md) somente leitura, desligado se vazio |
 
 Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso com Docker secrets.

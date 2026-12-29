@@ -25,6 +25,7 @@ services:
       # Scrobble experimental, desligado por padrão: docs/scrobble.md
       SCROBBLE_ADDR: ${SCROBBLE_ADDR:-}
       SCROBBLE_SECRET: ${SCROBBLE_SECRET:-}
+      SCROBBLE_MODE: ${SCROBBLE_MODE:-log}
       GOMEMLIMIT: 96MiB
     volumes:
       - bridge-data:/data
