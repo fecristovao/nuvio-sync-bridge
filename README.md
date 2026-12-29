@@ -1,37 +1,123 @@
 # Nuvio Sync Bridge
 
-Worker em Go que copia filmes e episódios **concluídos** do Nuvio Sync para o SIMKL, sem depender do aparelho ou do player.
+[![CI](https://github.com/fecristovao/nuvio-sync-bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fecristovao/nuvio-sync-bridge/actions/workflows/ci.yml)
 
-> **Experimental.** Validado com contas reais na leitura e na escrita de um único episódio: veja [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
->
-> Os aplicativos oficiais do Nuvio têm integração própria com o SIMKL, configurada em cada aparelho. Este worker existe para conectar uma vez só: [ADR-0008](docs/adr/0008-native-simkl.md).
+Envia ao [SIMKL](https://simkl.com) os filmes e episódios que você termina de assistir no Nuvio, em qualquer aparelho.
+
+Os aplicativos do Nuvio já se conectam ao SIMKL, mas é preciso configurar cada TV, celular e computador. O bridge roda em um servidor e faz isso **uma vez só**: basta o aparelho estar conectado à sua conta do Nuvio.
+
+> **Pré-lançamento.** O caminho completo já funcionou com contas reais, mas com um único episódio. O que foi e o que não foi testado está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Projeto independente, sem vínculo com o Nuvio ou o SIMKL.
 
 ## Como funciona
-A cada 5 minutos o worker verifica se o histórico do Nuvio mudou. Só quando há item novo ele chama o SIMKL: consulta o que já está assistido, grava o que falta e relê para confirmar.
+
+```mermaid
+flowchart LR
+    A[TV, celular, PC] --> B[Nuvio Sync]
+    B -->|a cada 5 min| C[Bridge]
+    C -->|só o que falta| D[SIMKL]
+    C --- E[(SQLite)]
+```
+
+1. Verifica se o histórico do perfil mudou no Nuvio. Se não mudou, não chama o SIMKL.
+2. Identifica cada item novo no catálogo do SIMKL por ID, nunca por título.
+3. Consulta o que já está assistido e grava só o que falta, com a data original.
+4. Relê o SIMKL e só considera enviado o que ele confirma.
+
+A sincronização é só do Nuvio para o SIMKL. Na dúvida sobre um item, o bridge o retém e registra o motivo, em vez de arriscar marcar o episódio errado.
+
+| Sincroniza | Não sincroniza |
+|---|---|
+| Filmes concluídos | Progresso parcial e reassistidas |
+| Episódios concluídos | Exclusões e listas |
+| Vários perfis, cada um com sua conta SIMKL | Anime e especiais ([anime está planejado](docs/adr/0009-anime-kitsu.md)) |
+
+## Começar
+
+Você precisa de Docker, de uma conta Nuvio com senha e de um [app SIMKL](docs/authentication.md#simkl) do tipo "TV, devices & command line".
+
+1. Crie um arquivo `bridge.env` fora do repositório:
+
+```
+NUVIO_EMAIL=
+NUVIO_PASSWORD=
+SIMKL_CLIENT_ID=
+```
+
+2. Descubra os identificadores e autorize o SIMKL:
+
+```sh
+b() { docker run --rm -it --env-file bridge.env -v bridge-data:/data ghcr.io/fecristovao/nuvio-sync-bridge:0.1.0-rc.1 "$@"; }
+b profiles
+b simkl-login
+```
+
+3. Acrescente a linha [`BRIDGE_BINDINGS`](docs/authentication.md#associação), que liga o perfil à conta.
+4. Verifique e simule. Nada é gravado:
+
+```sh
+b doctor
+b sync
+```
+
+Para gravar de verdade, siga a [validação real](docs/live-validation.md). Para deixar rodando em um servidor, o [guia de deploy](docs/deployment.md).
+
+## Modos
 
 | `SYNC_MODE` | Efeito |
 |---|---|
-| `preview` (padrão) | Mostra o plano. Não grava. |
-| `future-only` | Grava só o que for assistido depois da baseline, criada com `sync --create-baseline`. |
-| `backfill` | Grava também o histórico antigo. Exige `SYNC_BACKFILL_AUTHORIZED=true`. |
+| `preview` (padrão) | Só mostra o que faria |
+| `future-only` | Envia apenas o que for assistido depois da baseline, criada com `sync --create-baseline` |
+| `backfill` | Envia também o histórico antigo. Exige `SYNC_BACKFILL_AUTHORIZED=true` |
 
-Ficam retidos, com motivo registrado: anime, especiais, IDs desconhecidos, datas ausentes e episódios cuja numeração diverge entre catálogos. Reassistidas, exclusões e progresso parcial não são sincronizados.
+## Configuração
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `NUVIO_EMAIL`, `NUVIO_PASSWORD` | | Conta Nuvio |
+| `SIMKL_CLIENT_ID` | | App registrado no SIMKL |
+| `BRIDGE_BINDINGS` | | Qual perfil vai para qual conta |
+| `SYNC_MODE` | `preview` | Ver acima |
+| `SYNC_INTERVAL` | `5m` | Intervalo entre verificações, de `1m` a `24h` |
+| `SYNC_MAX_WRITES` | `200` | Máximo de itens tratados por ciclo |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error` |
+
+Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso com Docker secrets.
 
 ## Comandos
-`doctor`, `profiles`, `inspect-history --profile N`, `simkl-login`, `status`, `sync [--apply] [--only CHAVE]`, `run`, `healthcheck`. Use `bridge help`.
+
+| Comando | O que faz | Grava no SIMKL? |
+|---|---|---|
+| `doctor` | Testa configuração, contas, leitura e armazenamento | Não |
+| `status [--pending]` | Mostra a situação salva e os itens pendentes | Não |
+| `profiles` | Lista os perfis do Nuvio | Não |
+| `inspect-history --profile N` | Mostra o histórico de um perfil | Não |
+| `simkl-login` | Autoriza uma conta SIMKL | Não |
+| `sync` | Simula um ciclo | Não |
+| `sync --apply [--only CHAVE]` | Executa um ciclo, ou envia um único item | **Sim** |
+| `run` | Roda continuamente; é o padrão da imagem | Conforme `SYNC_MODE` |
+
+## Segurança
+- Sem porta aberta, sem root e com sistema de arquivos somente leitura.
+- Senhas e tokens não aparecem nos logs. Os tokens do SIMKL ficam no volume `/data`: trate-o como segredo.
+- O perfil e a conta são conferidos de novo antes de cada gravação. Um perfil sem vínculo nunca é enviado.
 
 ## Documentação
-- [Credenciais](docs/authentication.md)
-- [Validação real](docs/live-validation.md)
-- [Deploy](docs/deployment.md)
-- [Operação](docs/operations.md)
-- [Validação em produção](docs/production-validation.md)
-- [Problemas comuns](docs/troubleshooting.md)
-- [Contratos de API](docs/api-contracts.md)
-- [Decisões](docs/adr/README.md)
+
+| Quero | Documento |
+|---|---|
+| Configurar contas e vínculos | [authentication.md](docs/authentication.md) |
+| Testar com minha conta | [live-validation.md](docs/live-validation.md) |
+| Instalar no Dokploy | [deployment.md](docs/deployment.md) |
+| Adicionar perfis, atualizar, fazer backup | [operations.md](docs/operations.md) |
+| Resolver um problema | [troubleshooting.md](docs/troubleshooting.md) |
+| Entender as decisões e as APIs | [ADRs](docs/adr/README.md), [contratos](docs/api-contracts.md) |
 
 ## Desenvolvimento
+Requer Go 1.27.5 ou mais novo.
+
 ```sh
 go vet ./... && go test -timeout 60s ./...
 docker build -t bridge .
 ```
+
+Os testes usam servidores simulados e não acessam contas reais. Leia [AGENTS.md](AGENTS.md) antes de contribuir.
