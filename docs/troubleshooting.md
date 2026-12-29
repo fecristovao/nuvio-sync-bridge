@@ -1,12 +1,12 @@
 # Problemas comuns
 
-Comece por `bridge doctor`. Os erros trazem serviço, operação, tipo e código, nunca credenciais.
+Comece por `bridge status`, que mostra o último erro de cada associação, e `bridge doctor`, que testa as integrações. Os erros trazem serviço, operação, tipo e código, nunca credenciais.
 
 | Sintoma | Causa e ação |
 |---|---|
 | `baseline ausente` | Nunca foi criada, ou o volume foi perdido. Restaure o backup, ou crie outra: o que foi assistido no intervalo não será enviado. |
 | `nuvio auth/password: invalid` | E-mail ou senha incorretos. |
-| `o perfil N foi recriado` | O UUID mudou. Rode `profiles` e revise a associação. |
+| `o perfil N foi recriado`, `mudou do índice` ou `identidade ambígua` | O perfil não é mais o da associação. Nada é gravado. Rode `profiles` e revise. |
 | `simkl … auth` ou `invalid_grant` | Autorização revogada ou sem uso por 180 dias. Rode `simkl-login`. |
 | `simkl … quota` | Cota diária esgotada, `client_id` incorreto ou bloqueio temporário (412). O worker espera sozinho. |
 | `… contract` | A resposta mudou de formato. Nada é gravado. Compare com [api-contracts.md](api-contracts.md). |
@@ -19,9 +19,11 @@ Comece por `bridge doctor`. Os erros trazem serviço, operação, tipo e código
 
 | Motivo | Significado |
 |---|---|
-| `anime_unmapped`, `special_unmapped` | Sem mapeamento confiável (ADR-0006). |
+| `anime_unmapped`, `special_unmapped` | Sem mapeamento confiável (ADR-0006). Anime do Kitsu será tratado pelo [ADR-0009](adr/0009-anime-kitsu.md). |
 | `unknown_date` | O Nuvio não informou uma data plausível; não inventamos uma. |
 | `title_unresolved`, `episode_unknown` | Ausente no catálogo do SIMKL. Nova tentativa em 24 h. |
+| `numbering_unverified` | O SIMKL não liga o episódio a nenhum do TMDB, então não há como confirmar o número. Nova tentativa em 24 h. |
+| `catalog_error` | O SIMKL respondeu algo inutilizável para este título. Nova tentativa em 24 h. |
 | `numbering_divergent`, `id_mismatch` | SIMKL e TMDB numeram ou agrupam a série de forma diferente. |
 | `write_unconfirmed` | O SIMKL aceitou, mas a releitura não mostrou. Repetido com espera crescente. |
 | `write_rejected` | O SIMKL recusou o item. Nova tentativa em 24 h. |

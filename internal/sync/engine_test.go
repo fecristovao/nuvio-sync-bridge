@@ -356,7 +356,7 @@ func TestUncertainItemsAreHeld(t *testing.T) {
 		t.Fatal("itens retidos geram chamadas a cada ciclo")
 	}
 	// They stay reprocessable: the catalog gains the episode later.
-	w.s.Catalog["imdb:tt0000010"].Episodes[[2]int{1, 9}] = nil
+	w.s.Catalog["imdb:tt0000010"].Episodes[[2]int{1, 9}] = &[2]int{1, 9}
 	w.now = w.now.Add(25 * time.Hour)
 	if w.cycle(e, apply); !w.s.Has("110:1:9") {
 		t.Fatal("pendência não foi reprocessada")

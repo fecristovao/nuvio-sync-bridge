@@ -18,7 +18,7 @@ Durabilidade, uma réplica (ADR-0001), pouca memória, nenhuma mudança em servi
 ## Decisão
 Usar SQLite (`modernc.org/sqlite`, sem CGO) em `/data`, com WAL e `synchronous=FULL`. Lock por lease com dono e expiração em linha transacional. Tokens do SIMKL ficam no mesmo arquivo, com permissão 0600. O motor depende de uma interface, então um adapter Redis continua possível.
 
-Limites de armazenamento: arquivo com teto de 64 MiB (`max_page_count`), WAL reduzido a 4 MiB após checkpoint, remoção de cache vencido e de itens desmarcados há mais de 30 dias. Ao atingir o teto, o ciclo falha antes de gravar no SIMKL e o estado anterior permanece válido.
+Limites de armazenamento: arquivo com teto de 64 MiB (`max_page_count`), WAL reduzido a 4 MiB após checkpoint, remoção de cache vencido e de itens desmarcados há mais de 30 dias. Itens sincronizados ou vindos da baseline nunca são removidos, pois evitam reenvio. Ao atingir o teto, o ciclo falha antes de gravar no SIMKL e o estado anterior permanece válido.
 
 ## Consequências e trade-offs
 - Não exige Redis. Exige volume local; NFS não é suportado.

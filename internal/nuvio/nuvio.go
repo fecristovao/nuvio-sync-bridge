@@ -224,7 +224,9 @@ func (c *Client) Profiles(ctx context.Context) ([]Profile, error) {
 	return ps, nil
 }
 
-// VerifyProfile fails unless the account, index and UUID all match.
+// VerifyProfile fails unless the account matches and exactly one profile has
+// this index and this UUID. The UUID is the identity; the index only says which
+// partition the history RPCs read, and may be reused by another profile.
 func (c *Client) VerifyProfile(ctx context.Context, account string, index int, id string) error {
 	got, err := c.AccountID(ctx)
 	if err != nil {
@@ -237,15 +239,26 @@ func (c *Client) VerifyProfile(ctx context.Context, account string, index int, i
 	if err != nil {
 		return err
 	}
+	var sameIndex, sameID []Profile
 	for _, p := range ps {
 		if p.Index == index {
-			if p.ID != id {
-				return fmt.Errorf("nuvio: o perfil %d foi recriado ou trocado; revise a associação", index)
-			}
-			return nil
+			sameIndex = append(sameIndex, p)
+		}
+		if p.ID == id {
+			sameID = append(sameID, p)
 		}
 	}
-	return fmt.Errorf("nuvio: perfil %d não existe", index)
+	switch {
+	case len(sameIndex) > 1 || len(sameID) > 1:
+		return fmt.Errorf("nuvio: identidade ambígua para o perfil %d; sincronização interrompida", index)
+	case len(sameID) == 0 && len(sameIndex) == 1:
+		return fmt.Errorf("nuvio: o perfil %d foi recriado ou trocado; revise a associação", index)
+	case len(sameID) == 0:
+		return fmt.Errorf("nuvio: perfil %d não existe", index)
+	case sameID[0].Index != index:
+		return fmt.Errorf("nuvio: o perfil da associação mudou do índice %d para %d; revise a associação", index, sameID[0].Index)
+	}
+	return nil
 }
 
 // HistoryCursor returns the event counter, which moves whenever history changes.

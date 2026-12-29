@@ -206,8 +206,8 @@ func (c *Client) catalog(ctx context.Context, op, path string, into any) error {
 	return c.http.Decode(op, resp.Body, into)
 }
 
-// ShowTMDB returns the main TMDB ID of a show, or "" when it has none.
-func (c *Client) ShowTMDB(ctx context.Context, simklID int64) (string, error) {
+// ShowID returns the ID a show declares at a provider, or "" when it has none.
+func (c *Client) ShowID(ctx context.Context, simklID int64, provider string) (string, error) {
 	const op = "tv/detail"
 	var raw json.RawMessage
 	if err := c.catalog(ctx, op, "/tv/"+strconv.FormatInt(simklID, 10), &raw); err != nil {
@@ -217,14 +217,18 @@ func (c *Client) ShowTMDB(ctx context.Context, simklID int64) (string, error) {
 		return "", nil
 	}
 	var out struct {
-		IDs struct {
-			TMDB string `json:"tmdb"`
-		} `json:"ids"`
+		IDs map[string]any `json:"ids"`
 	}
 	if err := c.http.Decode(op, raw, &out); err != nil {
 		return "", err
 	}
-	return out.IDs.TMDB, nil
+	switch id := out.IDs[provider].(type) {
+	case nil:
+		return "", nil
+	case string:
+		return id, nil
+	}
+	return "", c.http.ContractError(op, "ID externo não é texto")
 }
 
 // EpisodeRef is a season and episode pair.
@@ -248,8 +252,8 @@ func (c *Client) Episodes(ctx context.Context, simklID int64) (map[EpisodeRef]*E
 	}
 	out := make(map[EpisodeRef]*EpisodeRef, len(rows))
 	for _, r := range rows {
-		if r.Season == nil || r.Episode == nil {
-			continue
+		if r.Season == nil || r.Episode == nil || r.Type != "episode" {
+			continue // specials are not supported
 		}
 		var tmdb *EpisodeRef
 		if r.TMDB != nil {
@@ -352,6 +356,13 @@ func (c *Client) Watched(ctx context.Context, titles []Lookup) ([]WatchState, er
 		out[i] = s
 	}
 	return out, nil
+}
+
+// CheckRead proves that the account's history can be queried. It asks about the
+// movie SIMKL's documentation uses as its example, whatever the answer is.
+func (c *Client) CheckRead(ctx context.Context) error {
+	_, err := c.Watched(ctx, []Lookup{{SimklID: 53536, Kind: domain.Movie}})
+	return err
 }
 
 // Watch is one finished movie or episode to record.

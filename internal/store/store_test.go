@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -137,6 +139,7 @@ func TestUnavailableStorage(t *testing.T) {
 }
 
 func TestStorageIsBounded(t *testing.T) {
+	t.Parallel()
 	const limit = 256 << 10
 	dir := t.TempDir()
 	s, err := open(ctx, dir, limit)
@@ -172,6 +175,7 @@ func history(n int) []domain.WatchedItem {
 }
 
 func TestLargeHistoryFitsAndStaleDataIsPruned(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	const binding = "nuvio:00000000-0000-4000-8000-000000000001:00000000-0000-4000-8000-00000000000a>simkl:1234567"
@@ -196,30 +200,154 @@ func TestLargeHistoryFitsAndStaleDataIsPruned(t *testing.T) {
 	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM titles").Scan(&titles); err != nil || titles != 0 {
 		t.Fatalf("%d títulos vencidos (%v)", titles, err)
 	}
-	if wal, err := os.Stat(filepath.Join(dir, "bridge.db-wal")); err == nil {
-		t.Logf("WAL: %.1f MiB", float64(wal.Size())/(1<<20))
-	}
 }
 
-// Repeated fill and prune must settle: the first refills may add some pages
-// as the B-tree rearranges, and after that the file must not grow.
-func TestFileSizeSettles(t *testing.T) {
+// Every round replaces the whole history with new items. Without pruning the
+// file would grow about tenfold; page layout alone varies by a few pages.
+func TestReplacedHistoryDoesNotAccumulate(t *testing.T) {
+	t.Parallel()
 	s := openTest(t, t.TempDir())
-	items, now := history(1000), time.Now()
+	const rounds, perRound = 10, 1000
+	all, now := history(rounds*perRound), time.Now()
 	s.now = func() time.Time { return now }
 	var sizes []int64
-	for range 10 {
-		save(t, s, "x", false, items...)
+	for i := range rounds {
+		save(t, s, "x", false, all[i*perRound:(i+1)*perRound]...)
 		size, err := s.Size(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sizes = append(sizes, size)
-		save(t, s, "x", false, items[:10]...)
 		now = now.Add(31 * 24 * time.Hour)
-		save(t, s, "x", false, items[:10]...)
 	}
-	if last := sizes[9]; last != sizes[6] || last > sizes[0]*5/4 {
-		t.Fatalf("arquivo não estabilizou: %v", sizes)
+	// Two rounds coexist: the current one and the one just withdrawn.
+	if last := sizes[rounds-1]; last > sizes[0]*3 {
+		t.Fatalf("o arquivo acumula dados: %v", sizes)
+	}
+	t.Log(sizes)
+}
+
+func TestMigrationKeepsState(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	a := movie("tt1", 1)
+	save(t, s, "x", true, a)
+	// Back to the layout of the first version.
+	if _, err := s.db.ExecContext(ctx, "DROP TABLE activity; PRAGMA user_version = 1"); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	s = openTest(t, dir)
+	if got, _ := s.Items(ctx, "x"); got[a.Key()].State != Baseline {
+		t.Fatalf("%+v", got)
+	}
+	if err := s.SaveActivity(ctx, "x", Activity{Success: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, "PRAGMA user_version = 99"); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	if _, err := Open(ctx, dir); err == nil {
+		t.Fatal("schema de versão futura aceito")
+	}
+}
+
+// crash copies the files of a live database, as they would be found after the
+// process was killed, keeping only part of the log.
+func crash(t *testing.T, dir string, cutWAL int) string {
+	t.Helper()
+	to := t.TempDir()
+	for _, name := range []string{"bridge.db", "bridge.db-wal"} {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "bridge.db-wal" {
+			b = b[:max(0, len(b)-cutWAL)]
+		}
+		if err := os.WriteFile(filepath.Join(to, name), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return to
+}
+
+func TestKilledProcess(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	a, b := movie("tt1", 1), movie("tt2", 2)
+	save(t, s, "x", true, a)
+	save(t, s, "x", false, a, b)
+	if err := s.MarkSynced(ctx, "x", []string{b.Key()}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(name, dir string, want State) {
+		t.Helper()
+		c := openTest(t, dir)
+		items, err := c.Items(ctx, "x")
+		binding, err2 := c.LoadBinding(ctx, "x")
+		if err != nil || err2 != nil || c.Check(ctx) != nil {
+			t.Fatalf("%s: %v %v", name, err, err2)
+		}
+		if !binding.HasBaseline || items[a.Key()].State != Baseline || items[b.Key()].State != want || len(items) != 2 {
+			t.Fatalf("%s: %+v", name, items)
+		}
+	}
+	check("após commit", crash(t, dir, 0), Synced)
+	// A torn last write loses that transaction whole, and nothing before it.
+	// The engine then finds the item at SIMKL instead of sending it again.
+	check("último commit incompleto", crash(t, dir, 10), Pending)
+
+	var during string
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM items"); err != nil {
+			return err
+		}
+		during = crash(t, dir, 0)
+		return errors.New("interrompida")
+	})
+	if err == nil {
+		t.Fatal("esperado erro")
+	}
+	check("durante transação", during, Synced)
+	check("após rollback", crash(t, dir, 0), Synced)
+}
+
+func TestWALStaysBounded(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	items := history(2000)
+	for i := range 15 { // several times walBytes in total
+		for j := range items {
+			items[j].WatchedAtMS = int64(i + 1)
+		}
+		if err := s.SaveSnapshot(ctx, "x", items, int64(i), true, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wal, err := os.Stat(filepath.Join(dir, "bridge.db-wal"))
+	if err != nil || wal.Size() > 3*walBytes {
+		t.Fatalf("%v %d", err, wal.Size())
+	}
+}
+
+func TestDedupStateIsNeverPruned(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	base, done, open := movie("tt1", 1), movie("tt2", 2), movie("tt3", 3)
+	save(t, s, "x", true, base)
+	save(t, s, "x", false, base, done, open)
+	if err := s.MarkSynced(ctx, "x", []string{done.Key()}); err != nil {
+		t.Fatal(err)
+	}
+	save(t, s, "x", false) // everything disappears from Nuvio
+	s.now = func() time.Time { return time.Now().AddDate(5, 0, 0) }
+	got := save(t, s, "x", false)
+	if len(got) != 2 || got[done.Key()].State != Synced || got[base.Key()].State != Withdrawn {
+		t.Fatalf("%+v", got)
+	}
+	if got = save(t, s, "x", false, base, done); got[base.Key()].State != Baseline || got[done.Key()].State != Synced {
+		t.Fatalf("%+v", got)
 	}
 }

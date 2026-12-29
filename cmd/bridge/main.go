@@ -38,7 +38,8 @@ const usage = `uso: bridge <comando> [opções]
   simkl-login       autoriza uma conta SIMKL pelo device flow
   sync              executa um ciclo; sem --apply apenas mostra o plano
   run               executa continuamente conforme SYNC_MODE
-  healthcheck       verifica se o worker está vivo
+  status            mostra o estado salvo de cada associação, sem usar a rede
+  healthcheck       verifica se o worker está vivo, não as integrações
   version           mostra a versão
 `
 
@@ -85,6 +86,9 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 		cmd = func(_ context.Context, a *app) error { return health.Check(a.cfg.DataDir, time.Now()) }
 	case "doctor":
 		cmd = func(ctx context.Context, a *app) error { return a.doctor(ctx) }
+	case "status":
+		pending := fs.Bool("pending", false, "lista os itens pendentes, com motivo e próxima tentativa")
+		cmd = func(ctx context.Context, a *app) error { return a.status(ctx, *pending) }
 	case "profiles":
 		cmd = func(ctx context.Context, a *app) error { return a.profiles(ctx) }
 	case "simkl-login":
@@ -362,7 +366,11 @@ func (a *app) doctor(ctx context.Context) error {
 		defer st.Close()
 		if size, err := st.Size(ctx); check("tamanho do banco", err) {
 			fmt.Fprintf(a.out, "       %.1f de %d MiB\n", float64(size)/(1<<20), store.MaxBytes>>20)
+			if size > store.MaxBytes*8/10 {
+				fmt.Fprintln(a.out, "AVISO  banco acima de 80% do limite; ao atingi-lo, a sincronização para")
+			}
 		}
+		check("integridade do banco", st.Check(ctx))
 	}
 	n, err := a.nuvio()
 	nOK := err == nil
@@ -375,17 +383,24 @@ func (a *app) doctor(ctx context.Context) error {
 	}
 	for _, b := range a.cfg.Bindings {
 		if nOK {
-			check(b.Name+": conta e perfil Nuvio", n.VerifyProfile(ctx, b.NuvioAccountID, b.NuvioProfileIndex, b.NuvioProfileUUID))
-			cur, err := n.HistoryCursor(ctx, b.NuvioProfileIndex)
-			if check(b.Name+": leitura do Nuvio", err) && !cur.Valid {
-				fmt.Fprintf(a.out, "AVISO  %s: backend sem cursor; o histórico completo será lido a cada ciclo\n", b.Name)
+			if check(b.Name+": conta e perfil Nuvio", n.VerifyProfile(ctx, b.NuvioAccountID, b.NuvioProfileIndex, b.NuvioProfileUUID)) {
+				snap, err := n.History(ctx, b.NuvioProfileIndex)
+				if check(b.Name+": leitura completa do histórico Nuvio", err) {
+					fmt.Fprintf(a.out, "       %d itens\n", len(snap.Items))
+					if !snap.Cursor.Valid {
+						fmt.Fprintf(a.out, "AVISO  %s: backend sem cursor; o histórico completo será lido a cada ciclo\n", b.Name)
+					}
+				}
 			}
 		}
 		if !stOK {
 			continue
 		}
 		if a.cfg.RequireSimkl() == nil {
-			check(b.Name+": conta SIMKL", a.simkl.Account(b.SimklAccountID, st, a.owner).VerifyAccount(ctx))
+			c := a.simkl.Account(b.SimklAccountID, st, a.owner)
+			if check(b.Name+": conta SIMKL", c.VerifyAccount(ctx)) {
+				check(b.Name+": consulta ao histórico SIMKL", c.CheckRead(ctx))
+			}
 		}
 		saved, err := st.LoadBinding(ctx, b.ID())
 		if err == nil && a.cfg.Mode == config.FutureOnly && !saved.HasBaseline {
@@ -397,4 +412,92 @@ func (a *app) doctor(ctx context.Context) error {
 		return errors.New("há verificações com falha")
 	}
 	return nil
+}
+
+// status reads only the local state, so it also works while a service is down.
+func (a *app) status(ctx context.Context, listPending bool) error {
+	st, err := store.Open(ctx, a.cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	alive := "ativo"
+	if err := health.Check(a.cfg.DataDir, time.Now()); err != nil {
+		alive = err.Error()
+	}
+	size, err := st.Size(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(a.out, "worker: %s\nmodo: %s\nbanco: %.1f de %d MiB\n", alive, a.cfg.Mode, float64(size)/(1<<20), store.MaxBytes>>20)
+	for _, b := range a.cfg.Bindings {
+		saved, err := st.LoadBinding(ctx, b.ID())
+		if err != nil {
+			return err
+		}
+		act, err := st.LoadActivity(ctx, b.ID())
+		if err != nil {
+			return err
+		}
+		items, err := st.Items(ctx, b.ID())
+		if err != nil {
+			return err
+		}
+		baseline := "ausente"
+		if saved.HasBaseline {
+			baseline = "criada"
+		}
+		fmt.Fprintf(a.out, "\n%s\n  baseline: %s\n  Nuvio respondeu: %s\n  SIMKL respondeu: %s\n  última sincronização completa: %s\n",
+			b.Name, baseline, ago(act.NuvioOK), ago(act.SimklOK), ago(act.Success))
+		if act.Failure != "" {
+			fmt.Fprintf(a.out, "  FALHA no último ciclo, %s: %s\n", ago(act.FailureAt), logging.Scrub(act.Failure))
+		}
+		counts := map[string]int{}
+		for _, it := range items {
+			name := string(it.State)
+			if it.State == store.Pending && it.Reason != "" {
+				name += " (" + string(it.Reason) + ")"
+			}
+			counts[name]++
+		}
+		fmt.Fprintf(a.out, "  itens: %d\n", len(items))
+		printCounts(a.out, counts)
+		if listPending {
+			if err := printPending(a.out, items); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func printPending(out io.Writer, items map[string]store.Item) error {
+	var keys []string
+	for key, it := range items {
+		if it.State == store.Pending {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "  PENDENTE\tMOTIVO\tTENTATIVAS\tPRÓXIMA TENTATIVA")
+	for _, key := range keys {
+		it := items[key]
+		reason, next := "aguardando envio", "próximo ciclo"
+		if it.Reason != "" {
+			reason = string(it.Reason)
+		}
+		if it.RetryAt.After(time.Now()) {
+			next = it.RetryAt.UTC().Format(time.RFC3339)
+		}
+		fmt.Fprintf(w, "  %q\t%s\t%d\t%s\n", key, reason, it.Attempts, next)
+	}
+	return w.Flush()
+}
+
+func ago(t time.Time) string {
+	if t.IsZero() {
+		return "nunca"
+	}
+	return fmt.Sprintf("%s (há %s)", t.UTC().Format(time.RFC3339), time.Since(t).Round(time.Second))
 }

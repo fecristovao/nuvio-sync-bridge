@@ -71,8 +71,12 @@ const (
 	ReasonIDMismatch        Reason = "id_mismatch"
 	ReasonEpisodeUnknown    Reason = "episode_unknown"
 	ReasonNumberingDiverges Reason = "numbering_divergent"
-	ReasonUnconfirmed       Reason = "write_unconfirmed"
-	ReasonRejected          Reason = "write_rejected"
+	// ReasonNumberingUnverified: SIMKL links no TMDB episode to compare with.
+	ReasonNumberingUnverified Reason = "numbering_unverified"
+	// ReasonCatalogError: SIMKL answered this title in an unusable way.
+	ReasonCatalogError Reason = "catalog_error"
+	ReasonUnconfirmed  Reason = "write_unconfirmed"
+	ReasonRejected     Reason = "write_rejected"
 )
 
 // Token is a SIMKL grant.

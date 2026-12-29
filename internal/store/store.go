@@ -26,6 +26,9 @@ const (
 	Withdrawn State = "withdrawn" // unmarked in Nuvio before being written
 )
 
+// wasBaseline marks a withdrawn item that came from the baseline.
+const wasBaseline domain.Reason = "was_baseline"
+
 // Item is a watched item plus its sync state.
 type Item struct {
 	domain.WatchedItem
@@ -33,6 +36,19 @@ type Item struct {
 	Reason   domain.Reason
 	Attempts int
 	RetryAt  time.Time
+}
+
+// StateWhenSeen is the state of an item found in Nuvio, given what was saved
+// about it; the zero Item means nothing was. A withdrawn baseline item that
+// returns with its old date is the old row coming back, not a new watch.
+func (it Item) StateWhenSeen(w domain.WatchedItem) State {
+	switch {
+	case it.State == Withdrawn && it.Reason == wasBaseline && it.WatchedAtMS == w.WatchedAtMS:
+		return Baseline
+	case it.State == "" || it.State == Withdrawn:
+		return Pending
+	}
+	return it.State
 }
 
 // Binding is the saved progress of one association.
@@ -49,7 +65,7 @@ type Store struct {
 	now func() time.Time
 }
 
-const schemaVersion = 1
+const schemaVersion = 2
 
 const (
 	pageBytes = 4096
@@ -108,6 +124,18 @@ CREATE TABLE tokens (
 ) STRICT;
 `
 
+// schemaV2 adds what the status command shows. It takes no part in decisions.
+const schemaV2 = `
+CREATE TABLE activity (
+  binding TEXT PRIMARY KEY,
+  nuvio_ok_at INTEGER,
+  simkl_ok_at INTEGER,
+  success_at INTEGER,
+  failure_at INTEGER,
+  failure TEXT NOT NULL DEFAULT ''
+) STRICT;
+`
+
 // Open creates or opens the database inside dir. The file holds credentials
 // and personal history, so it is readable by the owner only.
 func Open(ctx context.Context, dir string) (*Store, error) { return open(ctx, dir, MaxBytes) }
@@ -152,13 +180,27 @@ func (s *Store) Size(ctx context.Context) (int64, error) {
 	return pages * size, nil
 }
 
+// Check reports damage in the database file.
+func (s *Store) Check(ctx context.Context) error {
+	var result string
+	if err := s.db.QueryRowContext(ctx, "PRAGMA quick_check(1)").Scan(&result); err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	if result != "ok" {
+		return errors.New("store: banco danificado; restaure um backup")
+	}
+	return nil
+}
+
 // prune drops data that no longer affects any decision. SQLite reuses the
-// freed pages, so the file stops growing.
+// freed pages, so the file stops growing. Synced and baseline items, current or
+// withdrawn, are never dropped: they prevent repeated or unwanted writes.
 func prune(ctx context.Context, tx *sql.Tx, now time.Time) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM titles WHERE expires_at <= ?", now.UnixMilli()); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "DELETE FROM items WHERE state = 'withdrawn' AND updated_at <= ?", now.Add(-withdrawnTTL).UnixMilli())
+	_, err := tx.ExecContext(ctx, "DELETE FROM items WHERE state = 'withdrawn' AND reason <> ? AND updated_at <= ?",
+		wasBaseline, now.Add(-withdrawnTTL).UnixMilli())
 	return err
 }
 
@@ -186,17 +228,20 @@ func (s *Store) migrate(ctx context.Context) error {
 		if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
 			return err
 		}
-		switch v {
-		case schemaVersion:
+		steps := []string{schema, schemaV2}
+		if v < 0 || v > len(steps) {
+			return fmt.Errorf("versão de schema %d não suportada", v)
+		}
+		if v == schemaVersion {
 			return nil
-		case 0:
-			if _, err := tx.ExecContext(ctx, schema); err != nil {
+		}
+		for _, step := range steps[v:] {
+			if _, err := tx.ExecContext(ctx, step); err != nil {
 				return err
 			}
-			_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion))
-			return err
 		}
-		return fmt.Errorf("versão de schema %d não suportada", v)
+		_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion))
+		return err
 	})
 }
 
@@ -254,12 +299,9 @@ func (s *Store) SaveSnapshot(ctx context.Context, binding string, items []domain
 			key := w.Key()
 			present[key] = true
 			old, exists := known[key]
-			state := Pending
-			switch {
-			case asBaseline && old.State != Synced:
+			state := old.StateWhenSeen(w)
+			if asBaseline && state != Synced {
 				state = Baseline
-			case exists && old.State != Withdrawn:
-				state = old.State
 			}
 			if exists && state == old.State && w.WatchedAtMS == old.WatchedAtMS && w.ContentType == old.ContentType {
 				continue
@@ -275,10 +317,15 @@ func (s *Store) SaveSnapshot(ctx context.Context, binding string, items []domain
 			}
 		}
 		for key, old := range known {
-			if old.State == Pending && !present[key] {
-				if err := setState(ctx, tx, binding, key, Withdrawn, now); err != nil {
-					return err
-				}
+			if present[key] || (old.State != Pending && old.State != Baseline) {
+				continue
+			}
+			reason := domain.Reason("")
+			if old.State == Baseline {
+				reason = wasBaseline
+			}
+			if err := setState(ctx, tx, binding, key, Withdrawn, reason, now); err != nil {
+				return err
 			}
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO bindings (id, baseline_at, cursor, snapshot_at) VALUES (?,?,?,?)
@@ -289,9 +336,9 @@ func (s *Store) SaveSnapshot(ctx context.Context, binding string, items []domain
 	})
 }
 
-func setState(ctx context.Context, tx *sql.Tx, binding, key string, st State, now int64) error {
-	res, err := tx.ExecContext(ctx, `UPDATE items SET state = ?, reason = '', retry_at = 0, updated_at = ? WHERE binding = ? AND key = ?`,
-		st, now, binding, key)
+func setState(ctx context.Context, tx *sql.Tx, binding, key string, st State, reason domain.Reason, now int64) error {
+	res, err := tx.ExecContext(ctx, `UPDATE items SET state = ?, reason = ?, retry_at = 0, updated_at = ? WHERE binding = ? AND key = ?`,
+		st, reason, now, binding, key)
 	if err != nil {
 		return err
 	}
@@ -309,7 +356,7 @@ func (s *Store) MarkSynced(ctx context.Context, binding string, keys []string) e
 	now := s.now().UnixMilli()
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		for _, k := range keys {
-			if err := setState(ctx, tx, binding, k, Synced, now); err != nil {
+			if err := setState(ctx, tx, binding, k, Synced, "", now); err != nil {
 				return err
 			}
 		}
@@ -339,6 +386,51 @@ func (s *Store) SaveHolds(ctx context.Context, binding string, holds []Hold) err
 		}
 		return nil
 	})
+}
+
+// Activity is when things last worked for a binding. Zero times mean never.
+type Activity struct {
+	NuvioOK, SimklOK time.Time
+	Success          time.Time // last completed cycle that was allowed to write
+	FailureAt        time.Time
+	Failure          string // empty once a later cycle completes
+}
+
+// SaveActivity merges the outcome of one cycle: zero times keep the saved ones.
+func (s *Store) SaveActivity(ctx context.Context, binding string, a Activity) error {
+	ms := func(t time.Time) sql.NullInt64 { return sql.NullInt64{Int64: t.UnixMilli(), Valid: !t.IsZero()} }
+	_, err := s.db.ExecContext(ctx, `INSERT INTO activity (binding, nuvio_ok_at, simkl_ok_at, success_at, failure_at, failure) VALUES (?,?,?,?,?,?)
+		ON CONFLICT (binding) DO UPDATE SET nuvio_ok_at = COALESCE(excluded.nuvio_ok_at, nuvio_ok_at),
+		simkl_ok_at = COALESCE(excluded.simkl_ok_at, simkl_ok_at), success_at = COALESCE(excluded.success_at, success_at),
+		failure_at = COALESCE(excluded.failure_at, failure_at), failure = excluded.failure`,
+		binding, ms(a.NuvioOK), ms(a.SimklOK), ms(a.Success), ms(a.FailureAt), a.Failure)
+	if err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	return nil
+}
+
+// LoadActivity returns the saved activity; a missing binding is all zeroes.
+func (s *Store) LoadActivity(ctx context.Context, binding string) (Activity, error) {
+	var a Activity
+	var nuvio, simkl, success, failure sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT nuvio_ok_at, simkl_ok_at, success_at, failure_at, failure FROM activity WHERE binding = ?`, binding).
+		Scan(&nuvio, &simkl, &success, &failure, &a.Failure)
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, nil
+	}
+	if err != nil {
+		return a, fmt.Errorf("store: %w", err)
+	}
+	for _, f := range []struct {
+		from sql.NullInt64
+		to   *time.Time
+	}{{nuvio, &a.NuvioOK}, {simkl, &a.SimklOK}, {success, &a.Success}, {failure, &a.FailureAt}} {
+		if f.from.Valid {
+			*f.to = time.UnixMilli(f.from.Int64)
+		}
+	}
+	return a, nil
 }
 
 // LoadTitle returns a cached, unexpired title resolution.

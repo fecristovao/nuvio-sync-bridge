@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -59,7 +60,7 @@ func (r *rig) run(args ...string) (string, error) {
 
 func TestReadOnlyCommandsNeverWrite(t *testing.T) {
 	r := newRig(t)
-	for _, args := range [][]string{{"doctor"}, {"profiles"}, {"inspect-history", "--profile", "1"}, {"sync"}} {
+	for _, args := range [][]string{{"doctor"}, {"profiles"}, {"status"}, {"inspect-history", "--profile", "1"}, {"sync"}} {
 		if out, err := r.run(args...); err != nil {
 			t.Errorf("%v: %v\n%s", args, err, out)
 		}
@@ -110,5 +111,71 @@ func TestUsageErrors(t *testing.T) {
 		if _, err := r.run(args...); err == nil {
 			t.Errorf("%v: esperado erro", args)
 		}
+	}
+}
+
+func TestDoctorReadsHistoryNotOnlyTheCursor(t *testing.T) {
+	r := newRig(t)
+	r.n.Hook = func(w http.ResponseWriter, req *http.Request) bool {
+		if strings.HasSuffix(req.URL.Path, "/sync_pull_watched_items") {
+			w.WriteHeader(403)
+			return true
+		}
+		return false
+	}
+	if out, err := r.run("doctor"); err == nil || !strings.Contains(out, "FALHA  a: leitura completa do histórico Nuvio") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	r.n.Hook = nil
+	r.s.Hook = func(w http.ResponseWriter, req *http.Request, _ func()) bool {
+		if req.URL.Path == "/sync/watched" {
+			w.WriteHeader(403)
+			return true
+		}
+		return false
+	}
+	if out, err := r.run("doctor"); err == nil || !strings.Contains(out, "FALHA  a: consulta ao histórico SIMKL") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestStatusSeparatesIntegrations(t *testing.T) {
+	r := newRig(t)
+	r.env["SYNC_MODE"], r.env["SYNC_BACKFILL_AUTHORIZED"] = "backfill", "true"
+	expect := func(parts ...string) {
+		t.Helper()
+		out, err := r.run("status")
+		for _, p := range parts {
+			if err != nil || !strings.Contains(out, p) {
+				t.Fatalf("falta %q (%v):\n%s", p, err, out)
+			}
+		}
+	}
+	expect("worker sem heartbeat", "Nuvio respondeu: nunca", "última sincronização completa: nunca")
+	r.s.Hook = func(w http.ResponseWriter, _ *http.Request, _ func()) bool { w.WriteHeader(403); return true }
+	if _, err := r.run("sync", "--apply"); err == nil {
+		t.Fatal("esperada falha do SIMKL")
+	}
+	expect("Nuvio respondeu: 20", "SIMKL respondeu: nunca", "última sincronização completa: nunca", "FALHA no último ciclo")
+	r.s.Hook = nil
+	if out, err := r.run("sync", "--apply"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	expect("SIMKL respondeu: 20", "última sincronização completa: 20", "synced: 1")
+	if out, _ := r.run("status"); strings.Contains(out, "FALHA") {
+		t.Fatalf("falha antiga ainda exibida:\n%s", out)
+	}
+}
+
+func TestStatusListsPendingItems(t *testing.T) {
+	r := newRig(t)
+	r.n.Add(fakes.Ep("kitsu:1", 1, 1, time.Now()))
+	r.env["SYNC_MODE"], r.env["SYNC_BACKFILL_AUTHORIZED"] = "backfill", "true"
+	if out, err := r.run("sync", "--apply"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := r.run("status", "--pending")
+	if err != nil || !strings.Contains(out, `"kitsu:1|1|1"`) || !strings.Contains(out, "anime_unmapped") || strings.Contains(out, "tt0000001") {
+		t.Fatalf("%v\n%s", err, out)
 	}
 }

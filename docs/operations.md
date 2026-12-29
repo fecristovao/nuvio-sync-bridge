@@ -1,0 +1,65 @@
+# Operação
+
+Na VPS, defina uma vez por sessão:
+
+```sh
+b() { docker exec -it "$(docker ps -qf volume=nuvio-sync-bridge-data)" /bridge "$@"; }
+```
+
+## Consultar
+| Comando | Mostra |
+|---|---|
+| `b status` | Última resposta de cada integração, última sincronização, totais por situação e último erro. Não usa a rede |
+| `b status --pending` | Cada item pendente, com motivo e próxima tentativa |
+| `b doctor` | Testa as integrações agora |
+| `b sync` | Simula o próximo envio |
+
+O healthcheck do contêiner mede só se o worker está vivo; API fora do ar não o reinicia. Logs em JSON, no Dozzle ou no Dokploy, sem títulos nem credenciais. Erros e motivos: [troubleshooting.md](troubleshooting.md).
+
+## Vincular outro perfil ou outra conta SIMKL
+Um perfil sem vínculo nunca é sincronizado. Cada perfil precisa de uma conta SIMKL diferente.
+
+1. `b simkl-login`. Abra o link em uma janela anônima, **conectado à conta SIMKL desse perfil**, e anote o `simkl_account_id`. O aviso de que nenhuma associação usa a conta é esperado.
+2. `b profiles` para os IDs do perfil.
+3. Acrescente um item a `BRIDGE_BINDINGS`, com outro `name`, sem alterar os existentes, e faça **Deploy**.
+4. Até o passo 5, o novo vínculo mostra `baseline ausente` e não grava. Os demais seguem.
+5. `b sync --binding NOME --create-baseline`. O que esse perfil assistiu até aqui conta como antigo.
+6. `b doctor`.
+
+Para remover um vínculo, tire o item de `BRIDGE_BINDINGS`. O estado fica guardado, caso volte.
+
+## Perfil recriado no Nuvio
+O UUID muda e o vínculo para. Atualize `BRIDGE_BINDINGS` e crie a baseline como acima.
+
+## Reautorizar o SIMKL
+`b simkl-login` com a mesma conta. Baseline e estado são preservados. A autorização expira após 180 dias sem uso.
+
+## Backup
+O arquivo contém tokens e histórico: guarde-o cifrado ou em local restrito. Pare o serviço no Dokploy e, na VPS:
+
+```sh
+umask 077
+docker ps -q --filter volume=nuvio-sync-bridge-data    # não pode listar nada
+docker run --rm -v nuvio-sync-bridge-data:/data:ro alpine tar czf - -C /data . > "nsb-$(date +%F).tgz"
+tar tzf nsb-*.tgz
+```
+
+Inicie o serviço de novo.
+
+## Restauração
+Com o serviço parado:
+
+```sh
+docker volume create nuvio-sync-bridge-restore
+docker run --rm -v nuvio-sync-bridge-restore:/data -v "$PWD/ARQUIVO.tgz:/in.tgz:ro" alpine tar xzf /in.tgz -C /data
+```
+
+Aponte `name:` do volume no Compose para `nuvio-sync-bridge-restore` e faça **Deploy** em `preview`. Assim o volume original fica intacto até a conferência. Um backup antigo é seguro: o que já foi enviado é reconhecido no SIMKL. Ajuste o nome do volume na função `b`.
+
+## Atualizar
+1. Leia as notas da versão e faça backup.
+2. Troque `BRIDGE_VERSION`, sem `latest`, e faça **Deploy**.
+3. `b version`, `b status` e `b doctor`.
+
+## Rollback
+Volte `BRIDGE_VERSION` e faça **Deploy**. Se a versão antiga responder `versão de schema não suportada`, restaure o backup feito antes da atualização. Se o defeito estiver nas escritas, mude antes para `SYNC_MODE=preview`.
