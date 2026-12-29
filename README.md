@@ -18,10 +18,11 @@ A cada 5 minutos o worker verifica se o histórico do Nuvio mudou. Só quando h�
 Ficam retidos, com motivo registrado: anime, especiais, IDs desconhecidos, datas ausentes e episódios cuja numeração diverge entre catálogos. Reassistidas, exclusões e progresso parcial não são sincronizados.
 
 ## Comandos
-`doctor`, `profiles`, `inspect-history --profile N`, `simkl-login`, `sync [--apply] [--only CHAVE]`, `run`, `healthcheck`. Use `bridge help`.
+`doctor`, `profiles`, `inspect-history --profile N`, `simkl-login`, `status`, `sync [--apply] [--only CHAVE]`, `run`, `healthcheck`. Use `bridge help`.
 
 ## Documentação
 - [Credenciais](docs/authentication.md)
+- [Validação real](docs/live-validation.md)
 - [Deploy](docs/deployment.md)
 - [Problemas comuns](docs/troubleshooting.md)
 - [Contratos de API](docs/api-contracts.md)

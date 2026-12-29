@@ -34,13 +34,14 @@ A chave publicável é configuração pública de cliente (N1). O worker a obté
 - Unicidade: `(user_id, content_id, season, episode, profile_id)`. Reassistir atualiza `watched_at`, não cria linha.
 - Paginação: `p_page` começa em 1, `p_page_size`; `OFFSET/LIMIT`. O padrão do self-host limita respostas a 1000 linhas (`PGRST_DB_MAX_ROWS`); o cliente oficial usa 900. O limite do serviço hospedado é UNVERIFIED.
 - Ordenação `watched_at DESC` **sem desempate**: páginas podem repetir ou pular linhas empatadas. O worker detecta repetição e mudança de cursor e descarta o snapshot.
+- Cursor: maior `event_id` do perfil. Marcar e desmarcar geram evento, então ambos o movem (`baseline.sql:1660`, `:1996`). O worker o confere de novo antes de cada escrita.
 - Conclusão: marcação manual, ou ≥ 90% de reprodução com duração ≥ 60 s (N1 `hosted_sync_updates.sql`). Progresso parcial fica em outra tabela, que não lemos.
 - `content_id`: `tt…` (IMDb), `tmdb:`, `tvdb:`, `trakt:`, `simkl:`, `mal:`, `kitsu:`, `anilist:`, `anidb:` (N2 `TrackingMedia.kt`). Episódio usa o ID da série + `season`/`episode`.
 - A numeração vem do addon de metadados do usuário; o provedor dela **não é informado** na linha.
 
 ### Identidade
 - Conta: `user_id` (UUID de `auth.uid()`), presente em cada perfil.
-- Perfil: `profile_index` 1–6 e `id` (UUID). O upsert preserva o UUID; apagar e recriar o perfil gera outro. Por isso a associação fixa os dois.
+- Perfil: `profile_index` 1–6 e `id` (UUID). O upsert preserva o UUID; apagar e recriar o perfil gera outro. Por isso a associação fixa os dois. O UUID é a identidade; o índice só seleciona a partição do histórico. `(user_id, profile_index)` é único no banco. O worker confere os dois antes e depois da leitura e antes de cada escrita.
 
 ### Lacunas
 - Política formal para clientes externos, rate limits e duração de sessão do serviço hospedado: UNVERIFIED. Self-host: JWT de 7200 s e refresh token rotativo.
@@ -83,11 +84,14 @@ Base `https://api.simkl.com`. Tudo abaixo é SOURCE_VERIFIED por S1; **nada** é
 
 ### Numeração
 - O SIMKL separa anime por cour e numera especiais por catálogo próprio. `/tv/episodes/{id}` informa também o par `tmdb` de cada episódio.
-- Política do worker: enviar só se o episódio existe no SIMKL e se a numeração TMDB, quando presente, coincide. Divergência, especiais e anime ficam pendentes.
+- `tmdb: null` significa que nenhum episódio do TMDB está ligado, não que os números coincidem.
+- Política do worker: enviar só se o episódio existe no SIMKL **e** o SIMKL o liga ao mesmo número no TMDB. Sem ligação, divergência, especiais e anime ficam pendentes.
+- `ids` da série traz os IDs principais. Se o IMDb ou o TMDB informado pelo Nuvio for outro, a série fica pendente. O campo `tvdb` pode ser um slug, por isso não é comparado.
 
 ### Lacunas
 - `Location` de `/redirect` quando nada é encontrado: UNVERIFIED. Só aceitamos o formato documentado; o resto é "não resolvido".
 - Formato do item em `/sync/watched`: a prosa e os exemplos usam `{"ids":{…}}`, o schema OpenAPI sugere IDs na raiz. Usamos o dos exemplos; confirmar ao vivo.
+- **Numeração de origem**: se o addon de metadados usar a ordem do TVDB e ela diferir da do TMDB/SIMKL, o par temporada/episódio pode existir nos dois com conteúdos distintos. A linha do Nuvio não permite detectar isso. Verificar com episódios conhecidos na validação real.
 - Atraso entre gravar e reler: UNVERIFIED. Item não confirmado fica pendente e é reconciliado no ciclo seguinte.
 
 ## Fato relevante: SIMKL nativo no Nuvio

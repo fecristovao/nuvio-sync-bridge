@@ -22,18 +22,7 @@ b simkl-login
 5. Preencha `BRIDGE_BINDINGS`, reimplante e siga a validação.
 
 ## Validação antes de gravar
-```sh
-b doctor
-b inspect-history --profile 1
-b sync                                    # simulação
-```
-Com autorização, grave **um** item. Use `SYNC_MODE=backfill` e `SYNC_BACKFILL_AUTHORIZED=true` somente neste `bridge.env`:
-
-```sh
-b sync --apply --only 'tt0000000|-|-'     # chave mostrada pela simulação
-b sync --apply --only 'tt0000000|-|-'     # deve responder que já foi sincronizado
-```
-Confira em simkl.com. Depois volte a `future-only`, crie a baseline e ative o modo no Dokploy:
+Siga [live-validation.md](live-validation.md). O modo inicial em produção é `future-only`, com a baseline criada antes de ligar o worker:
 
 ```sh
 b sync --create-baseline
@@ -43,8 +32,9 @@ b sync --create-baseline
 O arquivo foi validado com `docker compose config` e `docker stack config`. No Swarm, `stop-first` impede duas instâncias juntas, e o volume é local ao nó: com mais de um nó, fixe o serviço com uma constraint. No Compose, `update_config` é ignorado.
 
 ## Operação
-- **Saúde**: o healthcheck mede se o laço está vivo, não os serviços externos. Para estes, use `doctor`.
+- **Saúde**: o healthcheck mede só se o laço está vivo. `status` mostra, sem usar a rede, quando cada integração respondeu e a última sincronização completa por associação. `doctor` testa as integrações na hora.
 - **Espaço**: até 64 MiB de banco, mais o WAL, e 15 MB de logs por contêiner.
-- **Backup**: pare o serviço e copie todo o volume. Ele contém tokens e histórico.
-- **Atualização**: troque `BRIDGE_VERSION`. **Rollback**: volte a versão anterior.
+- **Backup**: pare o serviço e copie todo o volume, incluindo `bridge.db-wal` se existir. Ele contém tokens e histórico.
+- **Restauração**: com o serviço parado, devolva os arquivos ao volume com dono 65532 e rode `doctor`. Um backup antigo é seguro: o worker consulta o SIMKL antes de repetir.
+- **Atualização**: troque `BRIDGE_VERSION`. **Rollback**: volte a versão anterior. Se o schema do banco mudou, ela se recusa a abrir o arquivo; restaure o backup feito antes da atualização.
 - **Logs**: JSON em stderr, visíveis no Dozzle, sem títulos nem credenciais.

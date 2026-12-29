@@ -1,50 +1,62 @@
 # Status da implementação
 
-Atualizado em 2026-12-29. Código em `main`; o último commit relevante é o topo do branch (`git log`).
+Atualizado em 2026-12-29. Branch `feat/live-validation`, a partir da `main` em `e9536e8`; o último commit relevante é o topo do branch (`git log`).
 
-**Fase atual: 6, bloqueada por credenciais e autorização.** Não é um produto validado: nenhuma conta real foi usada.
+**Fase atual: 6, em andamento.** O hardening terminou. A validação real **não começou**: depende de credenciais do mantenedor. Nenhuma conta real foi usada.
 
-| Fase | Gate | Situação |
+| Fase | Situação |
+|---|---|
+| 0 a 5 | Concluídas com simulações e contêiner local |
+| 6.1 Hardening | Concluído |
+| 6.2 Leitura real | **Bloqueada**: credenciais ([roteiro](docs/live-validation.md), etapas A e B) |
+| 6.3 Primeira escrita real | **Bloqueada**: exige autorização após a 6.2 |
+| 6.4 Deploy | **Bloqueado**: exige 6.3 e autorização |
+
+## Hardening
+Cada linha confirmada tem teste de regressão que falhava antes da correção (`internal/sync/hardening_test.go`, `internal/store/store_test.go`).
+
+| Achado | Resultado | Correção |
 |---|---|---|
-| 0 Investigação | Contratos com evidências e lacunas | Concluída |
-| 1 Fundação | Build e testes básicos | Concluída |
-| 2 Nuvio | Testes locais; leitura real | Testes locais aprovados; **leitura real bloqueada** |
-| 3 SIMKL | Contratos e testes locais | Concluída com simulações |
-| 4 Motor | Falhas, reinício, duplicidade | Concluída com simulações |
-| 5 Deploy | Imagem construída e executada em teste | Concluída localmente; CI em execução na `main`; workflow de release ainda não executado |
-| 6 Validação real | Ponta a ponta comprovada | **Não iniciada** |
+| 3.1 Baseline desmarcada seria enviada em backfill | Confirmado | Sai da fila; volta à baseline se a mesma linha reaparecer; vira nova só com data nova. O cursor é conferido antes de cada escrita |
+| 3.2 Preview contínuo não repetia após falha | Confirmado | O cursor só é lembrado após sucesso completo |
+| 3.3 Perfil trocado entre verificação e leitura | Confirmado | UUID e índice conferidos após a leitura e antes de cada escrita; duplicidade interrompe |
+| 3.3 Mistura de credenciais ou estado entre vínculos | Não reproduzido | Teste acrescentado |
+| 3.4 Episódio sem ligação com o TMDB era aceito | Confirmado | Fica pendente (`numbering_unverified`) |
+| 3.4 Série resolvida com outro ID do IMDb | Confirmado | Fica pendente (`id_mismatch`) |
+| 3.2 Um título com resposta inválida travava o vínculo | Confirmado | O título é retido (`catalog_error`) e os demais seguem |
+| 3.5 SQLite: limite, WAL, queda, falha persistente | Comportamento correto | Testes acrescentados. A limpeza nunca remove itens sincronizados nem vindos da baseline |
+| 3.6 `doctor` lia só o cursor | Confirmado | Lê o histórico completo e consulta o SIMKL; novo comando `status` |
 
 ## Testes executados em 2026-12-29
 Todos contra servidores simulados (`internal/fakes`). **Não comprovam integração real.**
 
 | Verificação | Resultado |
 |---|---|
-| `gofmt -l .` e `go vet ./...` | Sem apontamentos |
-| `go test -timeout 60s ./...` (Windows, Go 1.27.5) | Aprovado |
-| `go test -race -timeout 120s ./...` (contêiner `golang:1.27.5`) | Aprovado |
+| `gofmt`, `go vet`, `go test ./...` (Windows, Go 1.27.5) | Aprovados |
+| `go test -race` (contêiner `golang:1.27.5`) | Aprovado |
 | `govulncheck` v1.11.0 | Nenhuma vulnerabilidade |
-| `docker build` | Aprovado, 22,8 MB |
-| Contêiner somente leitura, UID 65532, sem capabilities, 128 MB: login, baseline, doctor, run, healthcheck, parada e reinício | Aprovado; 1 escrita, nenhuma repetida após reinício |
-| Memória com 5.000 itens, worker em espera | 11 MiB (medida pontual na máquina de desenvolvimento, não o pico nem a VPS) |
-| Banco com 20.000 itens | 7,9 MiB; estabiliza em 9,4 MiB após ciclos repetidos de limpeza e recarga (teto: 64 MiB) |
-| `docker compose config` e `docker stack config` | Aprovados |
+| Build da imagem | Aprovado |
+| Contêiner somente leitura, sem root, 128 MB: baseline, escrita, `docker kill`, reinício, `status`, `doctor`, parada | Aprovado; 1 escrita, nenhuma repetida |
+| Memória com 5.000 itens, em espera | 11 MiB (medida pontual na máquina de desenvolvimento, não o pico nem a VPS) |
+| Banco com 20.000 itens | 7,9 MiB (teto: 64 MiB) |
+| `docker compose config` | Aprovado |
 
-Falhas encontradas e corrigidas no caminho: a primeira execução do CI na `main` (`e9536e8`) falhou por um teste de tamanho do banco que exigia igualdade exata de páginas; um teste de timeout que travava, e dois testes do motor com dados de simulação inconsistentes.
+Falhas encontradas no caminho: o CI da `main` em `e9536e8` está **vermelho** por um teste que exigia tamanho exato do banco, corrigido neste branch; e uma corrida de dados em um teste novo, também corrigida.
 
 ## Contratos
 Ao vivo, apenas o documento público de descoberta do Nuvio. O restante é `SOURCE_VERIFIED`: ver [docs/api-contracts.md](docs/api-contracts.md).
 
-## Bloqueios e decisões do mantenedor
-Decididos em 2026-12-29: worker mantido (ADR-0008) e SQLite com limite de armazenamento (ADR-0007).
+## Pendências do mantenedor
+1. Conta Nuvio com senha e app SIMKL AUTH V2.
+2. Autorização para a primeira escrita real.
+3. Merge deste branch na `main` e, depois da validação, deploy.
 
-Pendentes:
-1. Conta Nuvio com senha e app SIMKL AUTH V2 para a Fase 6.
-2. Autorização para a primeira escrita real e para o deploy.
+## Riscos e limitações
+- Anime e especiais ficam pendentes. Reassistidas não são enviadas.
+- A numeração de origem do Nuvio não é informada na linha. Se o addon usar uma ordem diferente da do TMDB, um episódio trocado pode passar. Conferir na validação real.
+- Exigir ligação com o TMDB pode reter episódios legítimos, principalmente recém-lançados. A proporção só será conhecida com dados reais.
+- Entre a última conferência do perfil e a escrita resta uma janela de milissegundos, que a API não permite eliminar.
+- Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
-## Limitações conhecidas
-- Anime e especiais ficam pendentes.
-- Uso de clientes externos na API hospedada do Nuvio não tem política publicada que tenhamos encontrado.
-
-## Próximas ações
-1. Seguir a validação em [docs/deployment.md](docs/deployment.md).
-2. Registrar os contratos observados ao vivo e medir CPU e memória na VPS.
+## Próxima ação
+Etapas A e B de [docs/live-validation.md](docs/live-validation.md), com o mantenedor.
