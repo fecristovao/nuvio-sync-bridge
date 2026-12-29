@@ -48,5 +48,5 @@ Atualize em `preview`, como em [operations.md](operations.md#atualizar). Em `fut
 | Etapa | Situação |
 |---|---|
 | A. Leitura | Aprovada em 2026-12-29: 403 itens, todos já no SIMKL; 0 planejados, 0 retidos ([evidências](api-contracts.md#validação-ao-vivo)). Anime dividido conferido só no catálogo |
-| B. Uma escrita | Pendente. Há 37 episódios de um anime com ID do IMDb planejados. Kitsu usa o mesmo formato de escrita, mas nenhum item novo dele apareceu ainda |
+| B. Uma escrita | Pendente. Há 38 episódios de dois animes com ID do IMDb planejados. Kitsu usa o mesmo formato de escrita, mas nenhum item novo dele apareceu ainda |
 | C. Produção | Pendente |

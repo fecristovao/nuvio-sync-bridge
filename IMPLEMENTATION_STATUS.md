@@ -26,7 +26,7 @@ Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento
 | `anime_unmapped` | 403 |
 | `missing_episode` | 1 |
 
-O histórico inteiro aparecer como candidato indica que, **naquele momento, não havia baseline na VPS**, ou que o modo era `backfill`. Depois disso, o `status` mostrou: `future-only`, baseline com 1.844 itens, 6 sincronizados e 37 retidos, todos de um anime com ID do IMDb.
+O histórico inteiro aparecer como candidato indica que, **naquele momento, não havia baseline na VPS**, ou que o modo era `backfill`. Depois disso, o `status` mostrou: `future-only`, baseline com 1.844 itens, 6 sincronizados e 38 retidos, todos de anime com ID do IMDb (dois títulos). Os logs confirmam 6 gravações do worker, nenhuma falha e ciclos a cada 2 min.
 
 ## Hardening
 Cada linha confirmada tem teste de regressão que falhava antes da correção (`internal/sync/hardening_test.go`, `internal/store/store_test.go`).
@@ -73,14 +73,14 @@ Também contra servidores simulados.
 | Releitura em formato desconhecido | Anime retido, sem novo envio |
 | IMDb: par divergente, ausente ou repetido, título dividido, filme, IMDb diferente | Retidos com o motivo |
 | Mesmo episódio por Kitsu e IMDb | Enviado uma vez |
-| **Conta real**, só simulação: 44 itens novos | 6 já no SIMKL; 38 planejados, 37 deles de anime com ID do IMDb; 0 retidos |
+| **Conta real**, só simulação: 44 itens novos | 6 já no SIMKL; 38 planejados, todos de anime com ID do IMDb; 0 retidos |
 | Volume criado pela imagem publicada `0.1.0-rc.1` → versão nova → `rc.1` → versão nova | Baseline preservada; cada item enviado uma vez; sem mudança no banco |
 
 ## Contratos
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Enviar `status --pending` e os logs da VPS: um episódio de 06:36 UTC não chegou ao SIMKL.
+1. Conferir em simkl.com a data dos filmes gravados.
 2. Autorizar [uma única escrita](docs/anime-validation.md) de anime.
 3. Autorizar merge e publicação da `v0.1.0-rc.2` ([notas propostas](docs/releases/v0.1.0-rc.2.md)).
 4. Histórico antigo: decidir depois.
@@ -95,4 +95,4 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Investigar o episódio atrasado na VPS e executar a etapa B de [anime-validation.md](docs/anime-validation.md). Depois: [roadmap](docs/ROADMAP.md).
+Executar a etapa B de [anime-validation.md](docs/anime-validation.md). Depois: [roadmap](docs/ROADMAP.md).
