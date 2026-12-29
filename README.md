@@ -24,6 +24,8 @@ Ficam retidos, com motivo registrado: anime, especiais, IDs desconhecidos, datas
 - [Credenciais](docs/authentication.md)
 - [Validação real](docs/live-validation.md)
 - [Deploy](docs/deployment.md)
+- [Operação](docs/operations.md)
+- [Validação em produção](docs/production-validation.md)
 - [Problemas comuns](docs/troubleshooting.md)
 - [Contratos de API](docs/api-contracts.md)
 - [Decisões](docs/adr/README.md)

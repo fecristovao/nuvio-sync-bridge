@@ -1,7 +1,7 @@
 # ADR-0009: Sincronizar anime identificado pelo Kitsu
-- Estado: Proposto
+- Estado: Aceito
 - Data: 2026-12-29
-- Responsáveis: mantenedor (aprovação pendente)
+- Responsáveis: mantenedor (aprovado em 2026-12-29; implementação só depois da entrada em produção)
 - Relacionados: [ADR-0006](0006-identity.md), que exige mapeamento confiável para enviar anime
 
 ## Contexto
@@ -15,7 +15,7 @@ Não adivinhar numeração, não casar por título e não marcar temporada ou s�
 - **IDs do TMDB/TVDB com `use_tvdb_anime_seasons`**: exige saber de qual catálogo vem a numeração, o que o Nuvio não informa.
 - **ID nativo de anime com número corrido**: o SIMKL documenta relação 1:1 entre IDs nativos e seus títulos, e pede só o número do episódio, sem temporada.
 
-## Decisão proposta
+## Decisão
 Adotar a terceira, somente para `kitsu:` e episódios. Enviar apenas se **todas** as condições valerem:
 1. A linha tem temporada 1 e episódio ≥ 1.
 2. `/redirect` com o ID do Kitsu leva a um título do catálogo de anime.

@@ -1,40 +1,83 @@
-# Deploy
+# Deploy no Dokploy
 
-Nenhum deploy real foi feito. Requer aprovação do mantenedor.
+Requer autorização do mantenedor. Operação do dia a dia: [operations.md](operations.md).
 
-## Requisitos
-- Imagem publicada no GHCR por uma tag (`v0.1.0-rc.1`), ou construída na VPS com `docker build`.
-- Um volume local. Não use NFS.
-- Saída HTTPS. Nenhuma porta de entrada, Redis ou `dokploy-network`.
+## Escolhas
+- **Tipo "Docker Compose"**, não "Stack". Há um nó só, e assim a troca de versão para o contêiner antigo antes de criar o novo. [compose.yaml](../compose.yaml) também é aceito por `docker stack config`, mas o Stack não foi testado em execução.
+- **Fonte "Raw"**: cole o `compose.yaml`. Com a fonte ligada ao GitHub e Autodeploy, um push poderia trocar a versão em produção.
+- **Sem domínio, porta, Traefik, Redis ou `dokploy-network`.** O worker só faz conexões HTTPS de saída.
+- **Volume externo** `nuvio-sync-bridge-data`: não é apagado com o serviço e, se faltar, o deploy falha em vez de começar vazio.
+- **Migrar o volume da validação**, em vez de criar outra baseline. Uma baseline nova classificaria como antigo o que fosse assistido durante a troca. Com o volume, esses itens aparecem como pendentes e são enviados. A autorização do SIMKL vai junto.
 
-## Dokploy
-1. Crie um serviço **Compose** com [compose.yaml](../compose.yaml).
-2. Cadastre as variáveis de [.env.example](../.env.example), com `SYNC_MODE=preview`. Deixe `BRIDGE_BINDINGS` vazio no início: o worker vai reiniciar com erro até ele ser preenchido.
-3. Descubra o volume com `docker volume ls | grep bridge-data`.
-4. Execute os comandos de configuração em contêineres avulsos no mesmo volume. `bridge.env` é um arquivo local com permissão 600, uma variável por linha:
+Limites: 128 MB de RAM, 0,5 CPU e 15 MB de logs. Medido em espera, com conta real: 9 MiB.
+
+## 1. Parar o worker local
+Dois workers com o mesmo token invalidam o acesso um do outro. No PowerShell:
+
+```powershell
+docker stop nsb-worker; docker rm nsb-worker
+docker ps --filter volume=nsb-live      # não pode listar nada
+```
+
+A partir daqui nada sincroniza, mas nada se perde: o Nuvio guarda o histórico.
+
+## 2. Copiar o estado
+O arquivo contém tokens e histórico. Não o envie por chat nem o deixe em pasta sincronizada.
+
+```powershell
+docker run --rm -v nsb-live:/data:ro -v "$HOME\.nuvio-bridge:/out" alpine tar czf /out/nsb.tgz -C /data .
+Get-FileHash "$HOME\.nuvio-bridge\nsb.tgz"
+scp "$HOME\.nuvio-bridge\nsb.tgz" USUARIO@IP_DA_VPS:nsb.tgz
+```
+
+Na VPS, por SSH:
 
 ```sh
-b() { docker run --rm -it --env-file bridge.env -v NOME_DO_VOLUME:/data ghcr.io/fecristovao/nuvio-sync-bridge:VERSAO "$@"; }
+chmod 600 nsb.tgz && sha256sum nsb.tgz          # igual ao hash acima
+docker volume ls -q | grep nuvio-sync-bridge-data   # não pode listar nada
+docker volume create nuvio-sync-bridge-data
+docker run --rm -v nuvio-sync-bridge-data:/data -v "$PWD/nsb.tgz:/in.tgz:ro" alpine tar xzf /in.tgz -C /data
+docker run --rm -v nuvio-sync-bridge-data:/data alpine ls -lan /data
+```
+
+`bridge.db` deve ter dono `65532` e permissão `-rw-------`. Se deu certo, `rm nsb.tgz` na VPS e `Remove-Item "$HOME\.nuvio-bridge\nsb.tgz"` no PC.
+
+## 3. Criar o serviço em preview
+1. No Dokploy, crie um serviço **Compose**, tipo **Docker Compose**, fonte **Raw**, e cole o `compose.yaml`.
+2. Em **Environment**, com o interruptor de criar o `.env` ligado, se houver:
+
+```
+BRIDGE_VERSION=0.1.0-rc.1
+NUVIO_EMAIL=
+NUVIO_PASSWORD=''
+SIMKL_CLIENT_ID=
+BRIDGE_BINDINGS=
+SYNC_MODE=preview
+SYNC_INTERVAL=2m
+```
+
+Copie os valores do `bridge.env` local. `BRIDGE_BINDINGS` tem de ser **idêntico**: outro ID aponta para um estado vazio. Mantenha a senha entre aspas simples; se ela contiver uma aspa simples, use `NUVIO_PASSWORD_FILE`.
+
+3. **Deploy**. Quem administra o Docker ou o Dokploy da VPS consegue ler essas variáveis.
+
+## 4. Verificar antes de gravar
+Na VPS:
+
+```sh
+b() { docker exec -it "$(docker ps -qf volume=nuvio-sync-bridge-data)" /bridge "$@"; }
+b version       # 0.1.0-rc.1
+b status        # baseline: criada; synced maior que zero
 b profiles
-b simkl-login
+b doctor        # tudo OK
+b sync          # simulação: só o que foi assistido durante a troca
 ```
 
-5. Preencha `BRIDGE_BINDINGS`, reimplante e siga a validação.
+Pare se `baseline` estiver ausente ou se o plano tiver itens inesperados.
 
-## Validação antes de gravar
-Siga [live-validation.md](live-validation.md). O modo inicial em produção é `future-only`, com a baseline criada antes de ligar o worker:
+## 5. Habilitar a escrita
+Só com autorização. Troque para `SYNC_MODE=future-only` no Dokploy e faça **Deploy** (*Reload* pode não reler as variáveis). O primeiro ciclo grava o que o passo 4 mostrou. Siga para [production-validation.md](production-validation.md).
 
-```sh
-b sync --create-baseline
-```
+**Não** configure `backfill`: ele enviaria o histórico antigo.
 
-## Compose e Swarm
-O arquivo foi validado com `docker compose config` e `docker stack config`. No Swarm, `stop-first` impede duas instâncias juntas, e o volume é local ao nó: com mais de um nó, fixe o serviço com uma constraint. No Compose, `update_config` é ignorado.
-
-## Operação
-- **Saúde**: o healthcheck mede só se o laço está vivo. `status` mostra, sem usar a rede, quando cada integração respondeu e a última sincronização completa por associação. `doctor` testa as integrações na hora.
-- **Espaço**: até 64 MiB de banco, mais o WAL, e 15 MB de logs por contêiner.
-- **Backup**: pare o serviço e copie todo o volume, incluindo `bridge.db-wal` se existir. Ele contém tokens e histórico.
-- **Restauração**: com o serviço parado, devolva os arquivos ao volume com dono 65532 e rode `doctor`. Um backup antigo é seguro: o worker consulta o SIMKL antes de repetir.
-- **Atualização**: troque `BRIDGE_VERSION`. **Rollback**: volte a versão anterior. Se o schema do banco mudou, ela se recusa a abrir o arquivo; restaure o backup feito antes da atualização.
-- **Logs**: JSON em stderr, visíveis no Dozzle, sem títulos nem credenciais.
+## Desistir
+Mude para `SYNC_MODE=preview` ou pare o serviço no Dokploy. O volume local `nsb-live` permite voltar ao PC, desde que o da VPS esteja parado. Itens gravados nesse meio-tempo são reconhecidos no SIMKL, sem reenvio. Apague `nsb-live` só depois da validação em produção.

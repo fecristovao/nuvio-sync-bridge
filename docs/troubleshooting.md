@@ -19,7 +19,7 @@ Comece por `bridge status`, que mostra o último erro de cada associação, e `b
 
 | Motivo | Significado |
 |---|---|
-| `anime_unmapped`, `special_unmapped` | Sem mapeamento confiável (ADR-0006). |
+| `anime_unmapped`, `special_unmapped` | Sem mapeamento confiável (ADR-0006). Anime do Kitsu será tratado pelo [ADR-0009](adr/0009-anime-kitsu.md). |
 | `unknown_date` | O Nuvio não informou uma data plausível; não inventamos uma. |
 | `title_unresolved`, `episode_unknown` | Ausente no catálogo do SIMKL. Nova tentativa em 24 h. |
 | `numbering_unverified` | O SIMKL não liga o episódio a nenhum do TMDB, então não há como confirmar o número. Nova tentativa em 24 h. |
