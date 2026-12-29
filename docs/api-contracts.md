@@ -75,7 +75,7 @@ Base `https://api.simkl.com`. Tudo abaixo é SOURCE_VERIFIED por S1; o que já f
 - Repetir item já assistido não altera nada sem `allow_rewatch=yes`, que não usamos.
 
 ### Scrobble
-Documentado em `/guides/scrobble` e `/api-reference/simkl/scrobble-*`; testado só com servidor simulado. UNVERIFIED ao vivo.
+Documentado em `/guides/scrobble` e `/api-reference/simkl/scrobble-*`; LIVE_VERIFIED em 2026-12-29, com um episódio: `start`, `pause`, `stop` abaixo de 80% (`action: pause`) e `409` no `stop` de item já marcado por `/sync/history` instantes antes. UNVERIFIED ao vivo: `stop` ≥ 80% que marca como assistido, filme, anime e `RATE_LIMIT`.
 - `POST /scrobble/{start|pause|stop}` com `progress` (inteiro de 0 a 100) e `movie`, `show`+`episode` ou `anime`+`episode`. Anime usa `season: 1`. Resposta 201 com `action`.
 - `stop` com `progress` ≥ 80 responde `scrobble` e marca como assistido; abaixo, `pause`. `start` finaliza a sessão anterior que passou de 80%.
 - Uma chamada por ação do usuário, nunca periódica nem ao buscar outro ponto.

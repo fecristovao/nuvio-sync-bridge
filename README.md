@@ -23,7 +23,7 @@ flowchart LR
 3. Consulta o que já está assistido e grava só o que falta, com a data original.
 4. Relê o SIMKL e só considera enviado o que ele confirma.
 
-Como opção experimental, o [scrobble](docs/scrobble.md) mostra no SIMKL o que você está assistindo e guarda o ponto em que parou. Os avisos chegam do PC (`0.1.45-beta`) e da TV (a partir da `1.2.0-beta.2`; a `1.1.1` não os envia). O envio ao SIMKL ainda não foi testado com conta real.
+Como opção experimental, o [scrobble](docs/scrobble.md) mostra no SIMKL o que você está assistindo e guarda o ponto em que parou. Os avisos chegam do PC (`0.1.45-beta`) e da TV (a partir da `1.2.0-beta.2`; a `1.1.1` não os envia). O envio ao SIMKL já funcionou com um episódio em uma TV real; [falta testar](docs/scrobble.md) filme, anime e a marcação automática a partir de 80%.
 
 A sincronização é só do Nuvio para o SIMKL. Na dúvida sobre um item, o bridge o retém e registra o motivo, em vez de arriscar marcar o episódio errado.
 

@@ -4,7 +4,7 @@ O Nuvio avisa os addons quando você dá play, pausa ou para. Com eles, o SIMKL 
 
 O envio normal de filmes e episódios concluídos não depende disto e não muda.
 
-> O envio (`send`) ainda **não foi testado com uma conta real**, só com servidores simulados.
+> Experimental. Em 2026-12-29, com uma TV e uma conta reais, o SIMKL aceitou play, pausa, saída em 45% (guardou o ponto, sem marcar) e saída em 95% de um episódio que a sincronização normal já tinha marcado (respondeu que era repetido). **Falta testar** a saída entre 80% e 90%, em que só o scrobble marca, e o envio real de filme e anime.
 
 | `SCROBBLE_MODE` | O que faz |
 |---|---|
