@@ -87,7 +87,8 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 	case "doctor":
 		cmd = func(ctx context.Context, a *app) error { return a.doctor(ctx) }
 	case "status":
-		cmd = func(ctx context.Context, a *app) error { return a.status(ctx) }
+		pending := fs.Bool("pending", false, "lista os itens pendentes, com motivo e próxima tentativa")
+		cmd = func(ctx context.Context, a *app) error { return a.status(ctx, *pending) }
 	case "profiles":
 		cmd = func(ctx context.Context, a *app) error { return a.profiles(ctx) }
 	case "simkl-login":
@@ -414,7 +415,7 @@ func (a *app) doctor(ctx context.Context) error {
 }
 
 // status reads only the local state, so it also works while a service is down.
-func (a *app) status(ctx context.Context) error {
+func (a *app) status(ctx context.Context, listPending bool) error {
 	st, err := store.Open(ctx, a.cfg.DataDir)
 	if err != nil {
 		return err
@@ -461,8 +462,37 @@ func (a *app) status(ctx context.Context) error {
 		}
 		fmt.Fprintf(a.out, "  itens: %d\n", len(items))
 		printCounts(a.out, counts)
+		if listPending {
+			if err := printPending(a.out, items); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+func printPending(out io.Writer, items map[string]store.Item) error {
+	var keys []string
+	for key, it := range items {
+		if it.State == store.Pending {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "  PENDENTE\tMOTIVO\tTENTATIVAS\tPRÓXIMA TENTATIVA")
+	for _, key := range keys {
+		it := items[key]
+		reason, next := "aguardando envio", "próximo ciclo"
+		if it.Reason != "" {
+			reason = string(it.Reason)
+		}
+		if it.RetryAt.After(time.Now()) {
+			next = it.RetryAt.UTC().Format(time.RFC3339)
+		}
+		fmt.Fprintf(w, "  %q\t%s\t%d\t%s\n", key, reason, it.Attempts, next)
+	}
+	return w.Flush()
 }
 
 func ago(t time.Time) string {

@@ -166,3 +166,16 @@ func TestStatusSeparatesIntegrations(t *testing.T) {
 		t.Fatalf("falha antiga ainda exibida:\n%s", out)
 	}
 }
+
+func TestStatusListsPendingItems(t *testing.T) {
+	r := newRig(t)
+	r.n.Add(fakes.Ep("kitsu:1", 1, 1, time.Now()))
+	r.env["SYNC_MODE"], r.env["SYNC_BACKFILL_AUTHORIZED"] = "backfill", "true"
+	if out, err := r.run("sync", "--apply"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := r.run("status", "--pending")
+	if err != nil || !strings.Contains(out, `"kitsu:1|1|1"`) || !strings.Contains(out, "anime_unmapped") || strings.Contains(out, "tt0000001") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
