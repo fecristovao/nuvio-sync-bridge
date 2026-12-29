@@ -16,3 +16,4 @@ Use ADRs curtos, numerados e versionados. Estados: Proposto, Aceito, Rejeitado, 
 | [0010](0010-anime-imdb.md) | Sincronizar anime identificado pelo IMDb | Aceito |
 | [0011](0011-admin-panel.md) | Painel administrativo somente leitura | Proposto |
 | [0012](0012-dynamic-bindings.md) | Vínculos gerenciados pela CLI | Proposto |
+| [0013](0013-reverse-sync.md) | Não sincronizar do SIMKL para o Nuvio por enquanto | Proposto |

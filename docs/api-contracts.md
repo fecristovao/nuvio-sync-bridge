@@ -95,6 +95,11 @@ SOURCE_VERIFIED por S1 em `/guides/anime` (Path B), `/api-reference/simkl/get-an
 - Escrita: `anime[]` com `ids` e `episodes[]`, sem temporada. O servidor converte `episodes[]` em temporada 1 (`/add-to-history`).
 - Leitura: `/sync/all-items` mostra anime na temporada 1. `/sync/watched` com `type: anime` também (LIVE_VERIFIED; a documentação não traz exemplo). O worker aceita só a temporada 1 e retém o resto.
 
+### Biblioteca
+SOURCE_VERIFIED em `/api-reference/simkl/get-all-items` e lido ao vivo por `compare`.
+- `GET /sync/all-items/{movies|shows|anime}`: `{}` ou `null` quando vazio. Episódios só com `extended=full` e `include_all_episodes=original`; podem ser menos que `watched_episodes_count`.
+- Baixar tudo só por ação de uma pessoa, nunca em um temporizador.
+
 ### Lacunas
 - `Location` de `/redirect` quando nada é encontrado: UNVERIFIED. Só aceitamos o formato documentado; o resto é "não resolvido".
 - Formato do item em `/sync/watched`: a prosa e os exemplos usam `{"ids":{…}}`, o schema OpenAPI sugere IDs na raiz. Usamos o dos exemplos, confirmado ao vivo.
