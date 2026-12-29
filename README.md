@@ -80,6 +80,7 @@ Para gravar de verdade, siga a [validação real](docs/live-validation.md). Para
 | `SYNC_INTERVAL` | `5m` | Intervalo entre verificações, de `1m` a `24h` |
 | `SYNC_MAX_WRITES` | `200` | Máximo de itens tratados por ciclo |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error` |
+| `ALERT_URL`, `ALERT_AFTER` | `1h` | [Aviso](docs/operations.md#receber-avisos) no Discord ou ntfy quando a sincronização falha. Ainda não publicado |
 | `PANEL_ADDR`, `PANEL_PASSWORD` | | [Painel](docs/panel.md) somente leitura, desligado se vazio |
 
 Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso com Docker secrets.
@@ -100,6 +101,8 @@ Toda variável aceita a forma `NOME_FILE`, com o caminho de um arquivo, para uso
 | `sync --backfill [filtros]` | Simula o envio de parte do [histórico antigo](docs/operations.md#enviar-parte-do-histórico-antigo) | Não |
 | `sync --backfill FILTROS --apply --expect N` | Envia exatamente o que a simulação mostrou | **Sim** |
 | `sync --apply [--only CHAVE]` | Executa um ciclo, ou envia um único item | **Sim** |
+| `backup > arquivo.db` | Copia o banco com o worker em execução. A cópia contém credenciais. Ainda não publicado | Não |
+| `alert-test` | Envia um aviso de teste. Ainda não publicado | Não |
 | `run` | Roda continuamente; é o padrão da imagem | Conforme `SYNC_MODE` |
 
 ## Segurança

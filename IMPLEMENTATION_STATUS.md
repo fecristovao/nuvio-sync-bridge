@@ -18,6 +18,8 @@ Atualizado em 2026-12-29. O último commit relevante é o topo da `main`. Em pro
 | 10 Gerador de vínculos | [ADR-0012](docs/adr/0012-dynamic-bindings.md). Testes locais prontos; com a conta real, só lendo, gerou uma linha equivalente à em uso |
 | 11 Painel | [ADR-0011](docs/adr/0011-admin-panel.md). Testes locais prontos e conferido no navegador, na máquina de desenvolvimento. Não testado na VPS |
 | 12 Sentido inverso | Só investigação e o comando de leitura `compare`. O [ADR-0013](docs/adr/0013-reverse-sync.md) decide não gravar no Nuvio: a comparação real não achou nada faltando |
+| 13 Avisos e backup | [ADR-0014](docs/adr/0014-alerts.md), em `feat/backup-alerts`. Testes com servidores simulados e contêiner local. Nenhum aviso real enviado; sem publicação |
+| 14 Scrobble | Só investigação: [ADR-0015](docs/adr/0015-addon-scrobble.md), proposto. Nenhum código |
 
 ## Evidências da VPS
 Atualização para a `v0.1.0-rc.2` em `preview`, relatada pelo mantenedor em 2026-12-29: backup feito, baseline preservada, `doctor` sem falhas e 37 itens de anime planejados, como na simulação local. Depois, verificado por SSH no mesmo dia, só com leitura e autorizado pelo mantenedor: `v0.1.0-rc.2` em `future-only`; no primeiro ciclo, 37 itens de anime gravados e confirmados e 1 já presente. Nos ciclos seguintes, a cada 2 min por 55 min, nenhuma falha e nenhum reenvio. `doctor` sem falhas, 44 itens sincronizados, 1 retido (`missing_episode`), 8,4 MiB de memória, nenhum reinício e nenhuma porta aberta.
@@ -36,6 +38,8 @@ Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento
 O histórico inteiro aparecer como candidato indica que, **naquele momento, não havia baseline na VPS**, ou que o modo era `backfill`. Depois disso, o `status` mostrou: `future-only`, baseline com 1.844 itens, 6 sincronizados e 38 retidos, todos de anime com ID do IMDb (dois títulos). Os logs confirmam 6 gravações do worker, nenhuma falha e ciclos a cada 2 min.
 
 Código do topo de `feat/compare` testado na VPS em 2026-12-29, com autorização: imagem temporária, `SYNC_MODE=preview` e o volume da produção, com a `rc.2` em execução ao lado. `status`, `doctor`, `sync`, `sync --backfill`, `bindings` e `compare` deram os mesmos resultados do computador; a gravação foi recusada, como esperado. O backfill avaliou os 1.844 itens em cinco execuções de até 15 s. O worker em uso não falhou nem reiniciou. O painel não foi testado ali.
+
+Backfill: em 2026-12-29, com autorização, um episódio antigo foi enviado pela VPS com `sync --apply --only`, confirmado por releitura, e a repetição foi recusada. Os outros 32 não foram enviados.
 
 Observado no backup: `docker pause` por 0,7 s deixa o contêiner como `unhealthy` até a verificação seguinte, em até 1 min.
 
@@ -133,7 +137,7 @@ A revisão do código achou e corrigiu um defeito: um backfill acima de `SYNC_MA
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Decidir se os 33 itens antigos que faltam devem ser [enviados](docs/operations.md#enviar-parte-do-histórico-antigo). 32 foram marcados em lote e iriam com a data da marcação.
+1. Decidir se os 32 restantes dos 33 itens antigos que faltam devem ser [enviados](docs/operations.md#enviar-parte-do-histórico-antigo). 32 foram marcados em lote e iriam com a data da marcação.
 2. Atualizar a VPS para a `v0.1.0-rc.3` ([passos](docs/operations.md#atualizar)).
 3. Concluir os [testes em produção](docs/production-validation.md).
 

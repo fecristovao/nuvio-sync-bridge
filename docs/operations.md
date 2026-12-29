@@ -60,7 +60,22 @@ O UUID muda e o vínculo para. Atualize `BRIDGE_BINDINGS` e crie a baseline como
 ## Reautorizar o SIMKL
 `b simkl-login` com a mesma conta. Baseline e estado são preservados. A autorização expira após 180 dias sem uso.
 
-## Backup
+## Receber avisos
+Disponível depois da `v0.1.0-rc.3`. Preencha `ALERT_URL` com um webhook do Discord ou um tópico do ntfy, como `https://ntfy.sh/NOME-LONGO-E-ALEATÓRIO`, e faça o deploy. Quem conhece o endereço pode usá-lo: trate-o como senha.
+
+`b alert-test` envia um teste. O aviso sai uma vez, quando um vínculo passa `ALERT_AFTER` sem sincronizar, e outra quando ele volta. Se o contêiner inteiro parar, não há aviso.
+
+## Backup com o worker em execução
+Disponível depois da `v0.1.0-rc.3`. O arquivo contém tokens e histórico: guarde-o cifrado ou em local restrito.
+
+```sh
+umask 077
+b backup > "bridge-$(date +%F).db" && ls -l bridge-*.db
+```
+
+Só use o arquivo se o comando terminar sem erro. A função `b` não pode ter `-t`, que corromperia a cópia. Para restaurar, coloque-o em um volume novo com o nome `bridge.db`, como em [Restauração](#restauração), e ajuste o dono para `65532`, o usuário da imagem.
+
+## Backup com o serviço parado
 O arquivo contém tokens e histórico: guarde-o cifrado ou em local restrito. Pare o serviço no Dokploy e, na VPS:
 
 ```sh

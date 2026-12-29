@@ -41,6 +41,8 @@ func TestInvalid(t *testing.T) {
 		"intervalo curto":       {"SYNC_INTERVAL": "5s"},
 		"http remoto":           {"NUVIO_BASE_URL": "http://api.nuvio.tv"},
 		"url com credencial":    {"SIMKL_BASE_URL": "https://u:p@api.simkl.com"},
+		"aviso sem https":       {"ALERT_URL": "http://ntfy.sh/x"},
+		"aviso cedo demais":     {"ALERT_AFTER": "10s"},
 		"painel sem senha":      {"PANEL_ADDR": ":8080"},
 		"painel, senha curta":   {"PANEL_ADDR": ":8080", "PANEL_PASSWORD": "curta"},
 		"painel sem porta":      {"PANEL_ADDR": "8080", "PANEL_PASSWORD": "senha-de-teste-longa"},

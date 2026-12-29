@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -24,11 +25,18 @@ type Runner struct {
 	// Beat promises the loop will be heard from again before deadline.
 	Beat func(deadline time.Time) error
 	Now  func() time.Time
+	// Notify, when set, tells a person that a binding has failed for AlertAfter,
+	// and later that it works again.
+	Notify     func(ctx context.Context, text string) error
+	AlertAfter time.Duration
 }
 
 type schedule struct {
 	next     time.Time
 	failures int
+
+	failingSince time.Time
+	alerted      bool // the last message said it was failing
 }
 
 // Run returns nil on a clean shutdown.
@@ -49,7 +57,7 @@ func (r *Runner) Run(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			plan[i] = r.after(plan[i], err)
+			plan[i] = r.after(r.alert(ctx, e, plan[i], err), err)
 		}
 		wake := plan[0].next
 		for _, s := range plan[1:] {
@@ -78,6 +86,36 @@ func (r *Runner) after(s schedule, err error) schedule {
 		wait = max(wait, min(httpx.RetryAfter(err), 25*time.Hour))
 	}
 	s.next = r.Now().Add(wait)
+	return s
+}
+
+// alert sends at most one message per outage and one when it ends. A message
+// that could not be delivered is tried again after the next cycle.
+func (r *Runner) alert(ctx context.Context, e *Engine, s schedule, err error) schedule {
+	text := ""
+	if err == nil {
+		s.failingSince = time.Time{}
+		if s.alerted {
+			text = fmt.Sprintf("%s voltou a sincronizar. O que ficou pendente é enviado sozinho.", e.Binding.Name)
+		}
+	} else {
+		if s.failingSince.IsZero() {
+			s.failingSince = r.Now()
+		}
+		if down := r.Now().Sub(s.failingSince); !s.alerted && down >= r.AlertAfter {
+			text = fmt.Sprintf("%s está sem sincronizar há %s. O worker continua tentando. Último erro: %v", e.Binding.Name, down.Round(time.Second), err)
+		}
+	}
+	if text == "" || r.Notify == nil {
+		return s
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if sendErr := r.Notify(ctx, text); sendErr != nil {
+		r.Log.Warn("aviso não enviado", "binding", e.Binding.Name, "error", sendErr)
+		return s
+	}
+	s.alerted = err != nil
 	return s
 }
 

@@ -1,0 +1,44 @@
+# ADR-0015: Scrobble por eventos de addon do Nuvio
+- Estado: Proposto
+- Data: 2026-12-29
+- Responsáveis: aguardando decisão do mantenedor
+- Relacionados: [ADR-0001](0001-architecture.md), [ADR-0003](0003-sync-semantics.md), [ADR-0008](0008-native-simkl.md), [ADR-0011](0011-admin-panel.md)
+
+## Contexto
+O bridge só envia o que terminou. O mantenedor quer avaliar scrobble: "assistindo agora" e ponto de retomada no SIMKL, sem configurar cada aparelho.
+
+SOURCE_VERIFIED em NuvioTV `9d4714d` e NuvioMobile `84ce1e4`, que inclui o desktop:
+- Durante a reprodução, o progresso é salvo só no aparelho. Vai ao Nuvio Sync ao pausar, buscar outro ponto, trocar ou sair. O início nunca é enviado.
+- Os apps avisam os addons que declaram o recurso `player`: `GET {base}/player/{tipo}/{id}/action={start|pause|stop}&currentTime={ms}&duration={ms}.json`. Esperam até 10 s e não repetem se falhar.
+- O evento não informa perfil nem aparelho. Um perfil pode usar os addons do perfil principal (`usesPrimaryAddons`).
+- Buscar outro ponto na TV reenvia a última ação.
+
+Documentação do SIMKL: `/scrobble/start`, `/pause` e `/stop`; uma chamada por ação, nunca periódica; trava de 20 s por usuário (`400 RATE_LIMIT`); `stop` com 80% ou mais marca como assistido, limite ajustável por `min_progress`.
+
+UNVERIFIED: se a versão instalada em cada aparelho já envia esses eventos.
+
+## Restrições e critérios
+Um perfil não pode alimentar a conta de outro. O histórico atual não pode regredir nem duplicar.
+
+## Alternativas consideradas
+- **SIMKL nativo em cada app**: pronto, mas exige login por aparelho, o que o mantenedor recusou.
+- **Ler o progresso do Nuvio Sync**: sem porta aberta; dá ponto de retomada com atraso, nunca "assistindo agora".
+- **Bridge como addon**: tempo real em todos os aparelhos, instalado uma vez na conta; exige endereço público com HTTPS.
+
+## Decisão proposta
+O bridge como addon, opcional e desligado por padrão, com um endereço secreto por vínculo. O scrobble é só complemento: o histórico atual continua responsável por marcar como assistido.
+
+## Consequências e trade-offs
+- Primeira porta pública do projeto. Quem tiver o endereço pode enviar eventos falsos; ele precisa ser longo, trocável e ficar fora dos logs, inclusive os do proxy.
+- Se o bridge cair, o evento se perde, mas o histórico concluído não.
+- Perfil que usa os addons do principal seria confundido com ele. O bridge deve detectar isso em `profiles` e recusar o scrobble do vínculo, ou exigir confirmação.
+- Anime depende da mesma conferência de numeração do histórico.
+
+## Validação e critérios de aceitação
+1. Primeiro, só registrar os eventos recebidos, sem gravar, em cada aparelho real.
+2. Depois, um título: início, pausa, retomada, busca, saída no meio e fim.
+3. Dois aparelhos ao mesmo tempo, troca de episódio, queda de rede e trava de 20 s.
+4. Nenhum item duplicado nem marcado antes da hora.
+
+## Gatilhos para revisão
+Mudança no formato dos eventos ou evidência de que algum aparelho em uso não os envia.

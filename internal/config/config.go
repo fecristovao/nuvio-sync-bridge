@@ -59,6 +59,8 @@ type Config struct {
 	LogLevel            slog.Level
 	PanelAddr           string // empty: no panel
 	PanelPassword       string
+	AlertURL            string // empty: no alerts. A credential
+	AlertAfter          time.Duration
 }
 
 var (
@@ -96,6 +98,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		DataDir:             get("DATA_DIR", "/data"),
 		PanelAddr:           get("PANEL_ADDR", ""),
 		PanelPassword:       get("PANEL_PASSWORD", ""),
+		AlertURL:            get("ALERT_URL", ""),
 	}
 
 	for name, raw := range map[string]string{"NUVIO_BASE_URL": c.NuvioBaseURL, "SIMKL_BASE_URL": c.SimklBaseURL} {
@@ -121,6 +124,14 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	if c.LogLevel, err = logging.ParseLevel(get("LOG_LEVEL", "info")); err != nil {
 		errs = append(errs, errors.New("LOG_LEVEL deve ser debug, info, warn ou error"))
+	}
+	if c.AlertAfter, err = time.ParseDuration(get("ALERT_AFTER", "1h")); err != nil || c.AlertAfter < 5*time.Minute || c.AlertAfter > 24*time.Hour {
+		errs = append(errs, errors.New("ALERT_AFTER deve estar entre 5m e 24h"))
+	}
+	if c.AlertURL != "" {
+		if err := checkURL(c.AlertURL); err != nil {
+			errs = append(errs, fmt.Errorf("ALERT_URL: %w", err))
+		}
 	}
 	if c.PanelAddr != "" {
 		if _, port, err := net.SplitHostPort(c.PanelAddr); err != nil || port == "" {

@@ -44,6 +44,8 @@ const usage = `uso: bridge <comando> [opções]
   bindings          monta a linha BRIDGE_BINDINGS, sem alterar nada
   sync              executa um ciclo; sem --apply apenas mostra o plano
   compare           mostra o que o SIMKL tem e o Nuvio não, sem gravar
+  backup            copia o banco para a saída, com o worker em execução
+  alert-test        envia um aviso de teste para ALERT_URL
   run               executa continuamente conforme SYNC_MODE
   status            mostra o estado salvo de cada associação, sem usar a rede
   healthcheck       verifica se o worker está vivo, não as integrações
@@ -102,6 +104,10 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string, ou
 		cmd = func(ctx context.Context, a *app) error { return a.login(ctx) }
 	case "run":
 		cmd = func(ctx context.Context, a *app) error { return a.run(ctx) }
+	case "backup":
+		cmd = func(ctx context.Context, a *app) error { return a.backup(ctx) }
+	case "alert-test":
+		cmd = func(ctx context.Context, a *app) error { return a.alertTest(ctx) }
 	case "compare":
 		binding := fs.String("binding", "", "nome da associação (obrigatório se houver mais de uma)")
 		cmd = func(ctx context.Context, a *app) error { return a.compare(ctx, *binding) }
@@ -470,6 +476,9 @@ func (a *app) run(ctx context.Context) error {
 	r := &sync.Runner{
 		Interval: a.cfg.Interval, Log: a.log, Now: time.Now,
 		Beat: func(d time.Time) error { return health.Beat(a.cfg.DataDir, d) },
+	}
+	if a.cfg.AlertURL != "" {
+		r.Notify, r.AlertAfter = a.alerts().Send, a.cfg.AlertAfter
 	}
 	for _, b := range a.cfg.Bindings {
 		r.Engines = append(r.Engines, a.engine(b, src, st))
