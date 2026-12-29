@@ -248,3 +248,44 @@ func TestBackfillSaysWhatItLeftOut(t *testing.T) {
 		}
 	}
 }
+
+// A plan above the limit can still be written, one part at a time.
+func TestBackfillAboveTheLimit(t *testing.T) {
+	r := newRig(t)
+	r.s.Catalog["imdb:tt0000002"] = fakes.Show{SimklID: 102, Catalog: "movies"}
+	r.n.Add(fakes.Movie("tt0000002", time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)))
+	r.env["SYNC_MODE"], r.env["SYNC_MAX_WRITES"] = "future-only", "1"
+	if out, err := r.run("sync", "--create-baseline"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for part := range 2 {
+		out, err := r.run("sync", "--backfill", "--type", "movie")
+		if err != nil || !strings.Contains(out, "--apply --expect 1") || strings.Contains(out, "Ficam mais 1") != (part == 0) {
+			t.Fatalf("parte %d: %v\n%s", part, err, out)
+		}
+		if out, err := r.run("sync", "--backfill", "--type", "movie", "--apply", "--expect", "1"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	if !r.s.Has("101") || !r.s.Has("102") {
+		t.Fatal("faltou enviar")
+	}
+}
+
+func TestBackfillAsksToRepeatWhileTitlesAreUnknown(t *testing.T) {
+	r := newRig(t)
+	for i := 100; i < 125; i++ { // more than one run looks up
+		id := fmt.Sprintf("tt0000%d", i)
+		r.s.Catalog["imdb:"+id] = fakes.Show{SimklID: int64(1000 + i), Catalog: "movies"}
+		r.n.Add(fakes.Movie(id, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)))
+	}
+	if out, err := r.run("sync", "--create-baseline"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := r.run("sync", "--backfill"); err != nil || strings.Contains(out, "--expect") || !strings.Contains(out, "Repita a simulação") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := r.run("sync", "--backfill"); err != nil || !strings.Contains(out, "--expect 26") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
