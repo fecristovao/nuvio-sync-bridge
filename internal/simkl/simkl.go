@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -93,7 +94,7 @@ func pacer(h *httpx.Client, post, get time.Duration) func(context.Context, strin
 
 func classify(status int, code string, _ http.Header, e *httpx.Error) {
 	switch {
-	case code == "rate_limit": // burst limit (429) or write lock (400)
+	case strings.EqualFold(code, "rate_limit"): // burst limit (429) or write lock (400)
 		e.Kind = httpx.RateLimited
 		e.RetryAfter = 2 * time.Second // the header carries the daily reset, not this one
 	case code == "user_limit_exceeded" || code == "app_limit_exceeded":

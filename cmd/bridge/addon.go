@@ -14,7 +14,7 @@ import (
 	"github.com/fecristovao/nuvio-sync-bridge/internal/nuvio"
 )
 
-func (a *app) addonHandler() http.Handler {
+func (a *app) addonHandler(receive func(addon.Event)) http.Handler {
 	keys := map[string]string{}
 	for _, b := range a.cfg.Bindings {
 		keys[addon.Key(a.cfg.ScrobbleSecret, b.ID())] = b.Name
@@ -22,6 +22,7 @@ func (a *app) addonHandler() http.Handler {
 	return addon.Handler(version, keys, func(e addon.Event) {
 		a.log.Info("reprodução", "binding", e.Binding, "action", e.Action, "type", e.Type, "id", e.ID,
 			"percent", math.Round(e.Percent()*10)/10, "duration_s", int(e.Duration.Seconds()), "device", e.Device)
+		receive(e)
 	})
 }
 
@@ -49,10 +50,10 @@ func (a *app) addonURLs(ctx context.Context, base string) error {
 		fmt.Fprintf(a.out, "%s (perfil %d)\n  https://%s%s\n", b.Name, b.NuvioProfileIndex, u.Host, addon.Path(a.cfg.ScrobbleSecret, b.ID()))
 		shared, unknown := sharing(ps, b.NuvioProfileUUID)
 		if shared > 0 {
-			fmt.Fprintf(a.out, "  ATENÇÃO: %d outro(s) perfil(is) usam os addons deste. O que eles assistirem chegaria como se fosse dele.\n", shared)
+			fmt.Fprintf(a.out, "  ATENÇÃO: %d outro(s) perfil(is) usam os addons deste. O que eles assistirem chegaria como se fosse dele, então nada é enviado ao SIMKL.\n", shared)
 		}
 		if unknown > 0 {
-			fmt.Fprintln(a.out, "  ATENÇÃO: o Nuvio não informou se outros perfis usam os addons deste. Confira no aplicativo.")
+			fmt.Fprintln(a.out, "  ATENÇÃO: o Nuvio não informou se outros perfis usam os addons deste. Nada é enviado ao SIMKL enquanto isso.")
 		}
 	}
 	fmt.Fprintln(a.out, "\nCada endereço é uma senha. Instale só no perfil indicado. Trocar SCROBBLE_SECRET cancela todos.")

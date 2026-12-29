@@ -18,4 +18,5 @@ Use ADRs curtos, numerados e versionados. Estados: Proposto, Aceito, Rejeitado, 
 | [0012](0012-dynamic-bindings.md) | Vínculos gerenciados pela CLI | Aceito |
 | [0013](0013-reverse-sync.md) | Não sincronizar do SIMKL para o Nuvio por enquanto | Aceito |
 | [0014](0014-alerts.md) | Avisos de falha por mensagem | Aceito |
-| [0015](0015-addon-scrobble.md) | Scrobble por eventos de addon do Nuvio | Aceito (etapa 1) |
+| [0015](0015-addon-scrobble.md) | Scrobble por eventos de addon do Nuvio | Aceito (etapas 1 e 2) |
+| [0016](0016-reverse-additions.md) | Levar do SIMKL para o Nuvio só o que faltar | Proposto |

@@ -499,7 +499,9 @@ func (a *app) run(ctx context.Context) error {
 		defer a.listen(ctx, "painel", a.cfg.PanelAddr, panel.Handler(a.cfg.PanelPassword, load, a.log))() // before the store closes
 	}
 	if a.cfg.ScrobbleAddr != "" {
-		defer a.listen(ctx, "receptor de reprodução", a.cfg.ScrobbleAddr, a.addonHandler())()
+		receive, stop := a.scrobbler(ctx, src, st)
+		defer stop() // after the receiver below, before the store closes
+		defer a.listen(ctx, "receptor de reprodução", a.cfg.ScrobbleAddr, a.addonHandler(receive))()
 	}
 	return r.Run(ctx)
 }

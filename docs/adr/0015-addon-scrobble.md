@@ -1,7 +1,7 @@
 # ADR-0015: Scrobble por eventos de addon do Nuvio
-- Estado: Aceito para a etapa 1 (só registrar); o envio ao SIMKL depende de nova aprovação
+- Estado: Aceito. Etapa 1 (só registrar) e desenvolvimento da etapa 2 (enviar) aprovados; a primeira escrita real depende de nova autorização
 - Data: 2026-12-29
-- Responsáveis: mantenedor (etapa 1 aprovada em 2026-12-29)
+- Responsáveis: mantenedor (etapas 1 e 2 aprovadas em 2026-12-29)
 - Relacionados: [ADR-0001](0001-architecture.md), [ADR-0003](0003-sync-semantics.md), [ADR-0008](0008-native-simkl.md), [ADR-0011](0011-admin-panel.md)
 
 ## Contexto
@@ -26,7 +26,15 @@ Um perfil não pode alimentar a conta de outro. O histórico atual não pode reg
 - **Bridge como addon**: tempo real em todos os aparelhos, instalado uma vez na conta; exige endereço público com HTTPS.
 
 ## Decisão
-O bridge como addon, opcional e desligado por padrão, com um endereço secreto por vínculo. O scrobble é só complemento: o histórico atual continua responsável por marcar como assistido.
+O bridge como addon, opcional e desligado por padrão, com um endereço secreto por vínculo. O scrobble é só complemento: o histórico atual continua garantindo que o concluído seja marcado.
+
+Etapa 2, com as escolhas do mantenedor:
+- O SIMKL marca como assistido no stop a partir de 80%, o padrão dele. O histórico confere o SIMKL antes de gravar, por isso não duplica.
+- Cada perfil tem seu endereço e alimenta só a conta vinculada a ele. Perfil sem vínculo não envia nada. Se outro perfil usa os mesmos addons, ou se o Nuvio não informa, nada é enviado.
+- Avançar ou voltar não gera chamada. Mudanças rápidas se anulam. No máximo uma chamada a cada 21 s por conta, em ordem.
+- Um stop com 80% ou mais nunca é substituído por um aviso posterior. Os outros estados podem ser.
+- Título e episódio passam pelas mesmas conferências do histórico. Na dúvida, nada é enviado.
+- A fila fica só na memória: reiniciar perde o que estava nela, e um estado com mais de 10 min é descartado.
 
 ## Consequências e trade-offs
 - Primeira porta pública do projeto. Quem tiver o endereço pode enviar eventos falsos; ele precisa ser longo, trocável e ficar fora dos logs, inclusive os do proxy.
@@ -41,7 +49,11 @@ O bridge como addon, opcional e desligado por padrão, com um endereço secreto 
 4. Nenhum item duplicado nem marcado antes da hora.
 
 ## Notas de implementação
-Etapa 1 em `internal/addon`: só registra no log. O endereço de cada vínculo deriva de `SCROBBLE_SECRET` por HMAC, sem estado novo no banco. Porta separada da do painel, para que o domínio público não o exponha. `addon` avisa sobre perfis que compartilham addons, mas ainda não recusa; isso é obrigatório antes de gravar.
+Etapa 1 em `internal/addon`: só registra no log. O endereço de cada vínculo deriva de `SCROBBLE_SECRET` por HMAC, sem estado novo no banco. Porta separada da do painel, para que o domínio público não o exponha. `addon` avisa sobre perfis que compartilham addons.
+
+Etapa 2 em `internal/scrobble`, com `SCROBBLE_MODE` em `log` (padrão), `preview` ou `send`. `SYNC_MODE=preview` impede qualquer envio. O cliente SIMKL do scrobble tem dono próprio no lease de renovação, porque roda ao mesmo tempo que o ciclo.
+
+Limitação conhecida: se um stop se perder, o SIMKL avança a sessão sozinho e pode marcá-la no próximo início, segundo a documentação dele.
 
 ## Gatilhos para revisão
 Mudança no formato dos eventos ou evidência de que algum aparelho em uso não os envia.

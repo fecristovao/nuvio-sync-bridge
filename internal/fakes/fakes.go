@@ -56,6 +56,8 @@ type Nuvio struct {
 	generation int
 	Calls      map[string]int
 	Profiles   []Profile
+	// SharesAddons fills uses_primary_addons by profile ID; absent is not told.
+	SharesAddons map[string]bool
 	// Hook may answer a request itself by returning true. It runs with the
 	// server locked, so it may change Profiles, or call Drop.
 	Hook func(w http.ResponseWriter, r *http.Request) bool
@@ -159,7 +161,11 @@ func (n *Nuvio) serve(w http.ResponseWriter, r *http.Request) {
 	case "sync_pull_profiles":
 		out := []map[string]any{}
 		for _, p := range n.Profiles {
-			out = append(out, map[string]any{"id": p.ID, "user_id": Account, "profile_index": p.Index, "name": "P"})
+			row := map[string]any{"id": p.ID, "user_id": Account, "profile_index": p.Index, "name": "P"}
+			if shares, told := n.SharesAddons[p.ID]; told {
+				row["uses_primary_addons"] = shares
+			}
+			out = append(out, row)
 		}
 		reply(w, 200, out)
 	case "sync_get_watched_items_delta_cursor":
@@ -206,11 +212,13 @@ type Simkl struct {
 	Catalog map[string]Show   // "imdb:tt1" to entry
 	Watched map[string]string // "id", or "id:s:e", to watched_at
 	Writes  [][]string        // keys of each accepted history POST, repeats included
-	Calls   map[string]int
-	Access  string
-	Refresh string
-	Scope   string
-	issued  int
+	// Scrobbles lists the accepted ones, as "action key percent".
+	Scrobbles []string
+	Calls     map[string]int
+	Access    string
+	Refresh   string
+	Scope     string
+	issued    int
 	// Hook may answer a request itself by returning true. record applies a
 	// history body as the server would.
 	Hook func(w http.ResponseWriter, r *http.Request, record func()) bool
@@ -367,12 +375,57 @@ func (s *Simkl) serve(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]any{"type": "anime", "anime_type": sh.Format, "ids": map[string]any{"simkl": sh.SimklID, "kitsu": sh.Kitsu, "imdb": sh.IMDB}})
 	case r.URL.Path == "/sync/watched":
 		reply(w, 200, s.lookup(list))
+	case strings.HasPrefix(r.URL.Path, "/scrobble/"):
+		s.scrobble(w, r.URL.Path[len("/scrobble/"):], raw)
 	case r.URL.Path == "/sync/history":
 		s.record(raw)
 		reply(w, 201, map[string]any{"added": map[string]int{}, "not_found": map[string]any{}})
 	default:
 		reply(w, 404, map[string]any{"error": "id_err", "code": 404})
 	}
+}
+
+func (s *Simkl) scrobble(w http.ResponseWriter, action string, body map[string]any) {
+	key, titles := "", 0
+	for _, kind := range []string{"movie", "show", "anime"} {
+		t, ok := body[kind].(map[string]any)
+		if !ok {
+			continue
+		}
+		titles++
+		key = strconv.FormatInt(int64(t["ids"].(map[string]any)["simkl"].(float64)), 10)
+		ep, _ := body["episode"].(map[string]any)
+		if (ep == nil) != (kind == "movie") {
+			s.violate("scrobble de %s com episódio %v", kind, ep)
+		}
+		if ep != nil {
+			key += fmt.Sprintf(":%v:%v", ep["season"], ep["number"])
+		}
+	}
+	p, ok := body["progress"].(float64)
+	if titles != 1 || !ok || p != float64(int(p)) || p < 0 || p > 100 {
+		s.violate("scrobble malformado: %v", body)
+		reply(w, 400, map[string]any{"error": "empty_field", "code": 400})
+		return
+	}
+	s.Scrobbles = append(s.Scrobbles, fmt.Sprintf("%s %s %v", action, key, p))
+	if action == "stop" {
+		action = "pause"
+		if p >= 80 {
+			action = "scrobble"
+			if _, dup := s.Watched[key]; !dup {
+				s.Watched[key] = time.Now().UTC().Format(time.RFC3339)
+			}
+		}
+	}
+	reply(w, 201, map[string]any{"id": 0, "action": action, "progress": p})
+}
+
+// Scrobbled returns a copy of Scrobbles.
+func (s *Simkl) Scrobbled() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.Scrobbles...)
 }
 
 func (s *Simkl) byID(id string) Show {

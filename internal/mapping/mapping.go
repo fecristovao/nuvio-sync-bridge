@@ -91,3 +91,38 @@ func Normalize(w domain.WatchedItem, now time.Time) (domain.Target, domain.Reaso
 	t.WatchedAt = time.UnixMilli(w.WatchedAtMS).UTC()
 	return t, ""
 }
+
+// ParseVideo splits the video ID of a playback event. Films use the content ID
+// itself; episodes append :season:episode, or only :episode at Kitsu. What does
+// not fit is left without an episode, which Normalize then holds.
+func ParseVideo(contentType, id string) domain.WatchedItem {
+	w := domain.WatchedItem{ContentID: id, ContentType: contentType}
+	if t := strings.ToLower(strings.TrimSpace(contentType)); t == "movie" || t == "film" {
+		return w
+	}
+	parts := strings.Split(id, ":")
+	provider, numbers := 2, 2 // tmdb:1:season:episode
+	switch {
+	case imdbID.MatchString(parts[0]):
+		provider = 1
+	case strings.EqualFold(parts[0], "kitsu"):
+		numbers = 1
+	}
+	if len(parts) != provider+numbers {
+		return w
+	}
+	season, episode := 1, 0
+	for i, raw := range parts[provider:] {
+		n, err := strconv.Atoi(raw)
+		if err != nil || strconv.Itoa(n) != raw {
+			return w
+		}
+		if i == numbers-1 {
+			episode = n
+		} else {
+			season = n
+		}
+	}
+	w.ContentID, w.Season, w.Episode = strings.Join(parts[:provider], ":"), &season, &episode
+	return w
+}
