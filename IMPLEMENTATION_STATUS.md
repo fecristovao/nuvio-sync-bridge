@@ -2,15 +2,15 @@
 
 Atualizado em 2026-12-29. Branch `feat/live-validation`, a partir da `main` em `e9536e8`; o último commit relevante é o topo do branch (`git log`).
 
-**Fase atual: 6, em andamento.** O hardening terminou. Em 2026-12-29, a leitura real funcionou nas duas APIs e **um** episódio foi gravado e confirmado no SIMKL. Faltam a conferência no site e o worker contínuo com reinício.
+**Fase atual: 6, em andamento.** O hardening terminou. Em 2026-12-29, a leitura real funcionou nas duas APIs e **um** episódio foi gravado e confirmado no SIMKL. O worker contínuo rodou e reiniciou sem reenviar.
 
 | Fase | Situação |
 |---|---|
 | 0 a 5 | Concluídas com simulações e contêiner local |
 | 6.1 Hardening | Concluído |
 | 6.2 Leitura real | Aprovada ([evidências](docs/api-contracts.md#validação-ao-vivo)) |
-| 6.3 Primeira escrita real | Um episódio gravado e confirmado por releitura; repetição não reenviou. Pendentes: conferência no site, ciclo sem filtro e reinício ([roteiro](docs/live-validation.md), etapa C, passos 7, 9 e 10) |
-| 6.4 Deploy | **Bloqueado**: exige 6.3 e autorização |
+| 6.3 Primeira escrita real | Um episódio gravado e confirmado por releitura; repetição não reenviou. Conferido no site pelo mantenedor. Worker contínuo reiniciado com `docker restart`: 0 reenvios ([roteiro](docs/live-validation.md), etapa C) |
+| 6.4 Deploy | **Bloqueado**: exige merge, imagem publicada e autorização |
 
 ## Hardening
 Cada linha confirmada tem teste de regressão que falhava antes da correção (`internal/sync/hardening_test.go`, `internal/store/store_test.go`).
@@ -28,7 +28,7 @@ Cada linha confirmada tem teste de regressão que falhava antes da correção (`
 | 3.6 `doctor` lia só o cursor | Confirmado | Lê o histórico completo e consulta o SIMKL; novo comando `status` |
 
 ## Testes executados em 2026-12-29
-Todos contra servidores simulados (`internal/fakes`). **Não comprovam integração real.**
+Contra servidores simulados (`internal/fakes`), que **não comprovam integração real**, salvo a linha marcada como conta real.
 
 | Verificação | Resultado |
 |---|---|
@@ -40,6 +40,7 @@ Todos contra servidores simulados (`internal/fakes`). **Não comprovam integraç
 | Memória com 5.000 itens, em espera | 11 MiB (medida pontual na máquina de desenvolvimento, não o pico nem a VPS) |
 | Banco com 20.000 itens | 7,9 MiB (teto: 64 MiB) |
 | `docker compose config` | Aprovado |
+| **Conta real**: worker em espera, histórico com mais de 1.800 itens | 9,3 MiB, 0% de CPU (medida pontual na máquina de desenvolvimento) |
 
 Falhas encontradas no caminho: o CI da `main` em `e9536e8` está **vermelho** por um teste que exigia tamanho exato do banco, corrigido neste branch; e uma corrida de dados em um teste novo, também corrigida.
 
@@ -47,8 +48,8 @@ Falhas encontradas no caminho: o CI da `main` em `e9536e8` está **vermelho** po
 Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/api-contracts.md](docs/api-contracts.md#validação-ao-vivo).
 
 ## Pendências do mantenedor
-1. Conferir em simkl.com o episódio, a data e a ausência de outras mudanças.
-2. Merge deste branch na `main` e, depois da validação, deploy.
+1. Merge deste branch na `main`, pré-lançamento e deploy.
+2. Decidir sobre o histórico antigo e o suporte a anime.
 
 ## Riscos e limitações
 - Anime e especiais ficam pendentes. Reassistidas não são enviadas.
@@ -58,4 +59,4 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Concluir a etapa C de [docs/live-validation.md](docs/live-validation.md): worker contínuo, reinício e medição de CPU e memória.
+Merge, publicação de um pré-lançamento e [deploy](docs/deployment.md), cada um com autorização. Medir CPU e memória na VPS. Observar ao vivo a renovação das sessões.
