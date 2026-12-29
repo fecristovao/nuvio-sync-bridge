@@ -11,7 +11,7 @@ Atualizado em 2026-12-29. Código em `main`; o último commit relevante é o top
 | 2 Nuvio | Testes locais; leitura real | Testes locais aprovados; **leitura real bloqueada** |
 | 3 SIMKL | Contratos e testes locais | Concluída com simulações |
 | 4 Motor | Falhas, reinício, duplicidade | Concluída com simulações |
-| 5 Deploy | Imagem construída e executada em teste | Concluída localmente; workflows do GitHub ainda não executados; o CI roda ao abrir o PR ou ao chegar em `main` |
+| 5 Deploy | Imagem construída e executada em teste | Concluída localmente; CI em execução na `main`; workflow de release ainda não executado |
 | 6 Validação real | Ponta a ponta comprovada | **Não iniciada** |
 
 ## Testes executados em 2026-12-29
@@ -29,7 +29,7 @@ Todos contra servidores simulados (`internal/fakes`). **Não comprovam integraç
 | Banco com 20.000 itens | 7,9 MiB; estabiliza em 9,4 MiB após ciclos repetidos de limpeza e recarga (teto: 64 MiB) |
 | `docker compose config` e `docker stack config` | Aprovados |
 
-Falhas encontradas e corrigidas no caminho: um teste de timeout que travava, e dois testes do motor com dados de simulação inconsistentes.
+Falhas encontradas e corrigidas no caminho: a primeira execução do CI na `main` (`e9536e8`) falhou por um teste de tamanho do banco que exigia igualdade exata de páginas; um teste de timeout que travava, e dois testes do motor com dados de simulação inconsistentes.
 
 ## Contratos
 Ao vivo, apenas o documento público de descoberta do Nuvio. O restante é `SOURCE_VERIFIED`: ver [docs/api-contracts.md](docs/api-contracts.md).

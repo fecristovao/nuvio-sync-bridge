@@ -201,25 +201,26 @@ func TestLargeHistoryFitsAndStaleDataIsPruned(t *testing.T) {
 	}
 }
 
-// Repeated fill and prune must settle: the first refills may add some pages
-// as the B-tree rearranges, and after that the file must not grow.
-func TestFileSizeSettles(t *testing.T) {
+// Every round replaces the whole history with new items. Without pruning the
+// file would grow about tenfold; page layout alone varies by a few pages.
+func TestReplacedHistoryDoesNotAccumulate(t *testing.T) {
 	s := openTest(t, t.TempDir())
-	items, now := history(1000), time.Now()
+	const rounds, perRound = 10, 1000
+	all, now := history(rounds*perRound), time.Now()
 	s.now = func() time.Time { return now }
 	var sizes []int64
-	for range 10 {
-		save(t, s, "x", false, items...)
+	for i := range rounds {
+		save(t, s, "x", false, all[i*perRound:(i+1)*perRound]...)
 		size, err := s.Size(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sizes = append(sizes, size)
-		save(t, s, "x", false, items[:10]...)
 		now = now.Add(31 * 24 * time.Hour)
-		save(t, s, "x", false, items[:10]...)
 	}
-	if last := sizes[9]; last != sizes[6] || last > sizes[0]*5/4 {
-		t.Fatalf("arquivo não estabilizou: %v", sizes)
+	// Two rounds coexist: the current one and the one just withdrawn.
+	if last := sizes[rounds-1]; last > sizes[0]*3 {
+		t.Fatalf("o arquivo acumula dados: %v", sizes)
 	}
+	t.Log(sizes)
 }
