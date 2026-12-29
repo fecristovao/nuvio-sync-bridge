@@ -1,0 +1,114 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/fecristovao/nuvio-sync-bridge/internal/domain"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/fakes"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/store"
+)
+
+type rig struct {
+	t   *testing.T
+	n   *fakes.Nuvio
+	s   *fakes.Simkl
+	env map[string]string
+}
+
+func newRig(t *testing.T) *rig {
+	r := &rig{t: t, n: fakes.NewNuvio(), s: fakes.NewSimkl(7)}
+	t.Cleanup(r.n.Close)
+	t.Cleanup(r.s.Close)
+	r.s.Catalog["imdb:tt0000001"] = fakes.Show{SimklID: 101, Catalog: "movies"}
+	r.n.Add(fakes.Movie("tt0000001", time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)))
+	dir := t.TempDir()
+	r.env = map[string]string{
+		"NUVIO_BASE_URL": r.n.URL, "NUVIO_EMAIL": "pessoa@example.com", "NUVIO_PASSWORD": fakes.Password,
+		"SIMKL_BASE_URL": r.s.URL, "SIMKL_CLIENT_ID": "cliente", "DATA_DIR": dir,
+		"BRIDGE_BINDINGS": fmt.Sprintf(`[{"name":"a","nuvio_account_id":%q,"nuvio_profile_index":1,"nuvio_profile_uuid":%q,"simkl_account_id":7}]`, fakes.Account, fakes.ProfileA),
+	}
+	st, err := store.Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SaveToken(context.Background(), 7, domain.Token{Access: r.s.Access, Refresh: r.s.Refresh, ExpiresAt: time.Now().Add(6 * 24 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// run executes a command and fails if any credential reaches the output.
+func (r *rig) run(args ...string) (string, error) {
+	r.t.Helper()
+	var out bytes.Buffer
+	err := dispatch(context.Background(), args, func(k string) string { return r.env[k] }, &out, &out)
+	all := out.String() + fmt.Sprint(err)
+	for _, secret := range []string{fakes.Password, "pessoa@example.com", "simkl_at_", "simkl_rt_", "acesso-", "chave-publica"} {
+		if strings.Contains(all, secret) {
+			r.t.Errorf("%v expõe %q:\n%s", args, secret, all)
+		}
+	}
+	return out.String(), err
+}
+
+func TestReadOnlyCommandsNeverWrite(t *testing.T) {
+	r := newRig(t)
+	for _, args := range [][]string{{"doctor"}, {"profiles"}, {"inspect-history", "--profile", "1"}, {"sync"}} {
+		if out, err := r.run(args...); err != nil {
+			t.Errorf("%v: %v\n%s", args, err, out)
+		}
+	}
+	if r.s.Count("/sync/history") != 0 {
+		t.Fatal("comando de leitura gravou no SIMKL")
+	}
+	if out, err := r.run("sync", "--apply"); err == nil {
+		t.Fatalf("preview gravou: %s", out)
+	}
+}
+
+func TestEndToEndAgainstFakes(t *testing.T) {
+	r := newRig(t)
+	r.env["SYNC_MODE"], r.env["SYNC_BACKFILL_AUTHORIZED"] = "backfill", "true"
+	out, err := r.run("sync", "--apply", "--only", "tt0000001|-|-")
+	if err != nil || !strings.Contains(out, "gravados e confirmados: 1") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err = r.run("sync", "--apply"); err != nil || len(r.s.Writes) != 1 {
+		t.Fatalf("repetição gravou de novo: %v\n%s", err, out)
+	}
+	r.env["SYNC_MODE"] = "future-only"
+	if _, err = r.run("doctor"); err == nil {
+		t.Fatal("doctor ignorou baseline ausente")
+	}
+	if out, err = r.run("sync", "--create-baseline"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err = r.run("doctor"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestDoctorReportsFailures(t *testing.T) {
+	r := newRig(t)
+	r.env["NUVIO_PASSWORD"], r.s.Account = "errada", 8
+	out, err := r.run("doctor")
+	if err == nil || strings.Count(out, "FALHA") != 2 {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestUsageErrors(t *testing.T) {
+	r := newRig(t)
+	for _, args := range [][]string{{}, {"apagar"}, {"sync", "sobra"}, {"inspect-history"}, {"sync", "--binding", "x"},
+		{"sync", "--apply", "--create-baseline"}, {"sync", "--replace-baseline"}, {"healthcheck"}} {
+		if _, err := r.run(args...); err == nil {
+			t.Errorf("%v: esperado erro", args)
+		}
+	}
+}

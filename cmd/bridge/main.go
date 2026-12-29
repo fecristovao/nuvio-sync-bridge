@@ -1,0 +1,397 @@
+// Command bridge syncs finished items from Nuvio Sync to SIMKL.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"sort"
+	"syscall"
+	"text/tabwriter"
+	"time"
+
+	"github.com/fecristovao/nuvio-sync-bridge/internal/config"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/health"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/httpx"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/logging"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/mapping"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/nuvio"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/simkl"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/store"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/sync"
+)
+
+// version is set at build time.
+var version = "dev"
+
+const usage = `uso: bridge <comando> [opções]
+
+  doctor            verifica configuração, contas, perfis e armazenamento
+  profiles          lista os perfis Nuvio e seus identificadores
+  inspect-history   resume o histórico assistido de um perfil
+  simkl-login       autoriza uma conta SIMKL pelo device flow
+  sync              executa um ciclo; sem --apply apenas mostra o plano
+  run               executa continuamente conforme SYNC_MODE
+  healthcheck       verifica se o worker está vivo
+  version           mostra a versão
+`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := dispatch(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr); err != nil {
+		if !errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(os.Stderr, "erro:", logging.Scrub(err.Error()))
+		}
+		stop()
+		os.Exit(1)
+	}
+}
+
+type app struct {
+	cfg   *config.Config
+	log   *slog.Logger
+	out   io.Writer
+	owner string
+	simkl *simkl.App
+}
+
+func dispatch(ctx context.Context, args []string, getenv func(string) string, out, errOut io.Writer) error {
+	if len(args) == 0 {
+		fmt.Fprint(errOut, usage)
+		return errors.New("informe um comando")
+	}
+	name, args := args[0], args[1:]
+	switch name {
+	case "help", "-h", "--help":
+		fmt.Fprint(out, usage)
+		return nil
+	case "version":
+		fmt.Fprintln(out, version)
+		return nil
+	}
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(errOut)
+
+	var cmd func(context.Context, *app) error
+	switch name {
+	case "healthcheck":
+		cmd = func(_ context.Context, a *app) error { return health.Check(a.cfg.DataDir, time.Now()) }
+	case "doctor":
+		cmd = func(ctx context.Context, a *app) error { return a.doctor(ctx) }
+	case "profiles":
+		cmd = func(ctx context.Context, a *app) error { return a.profiles(ctx) }
+	case "simkl-login":
+		cmd = func(ctx context.Context, a *app) error { return a.login(ctx) }
+	case "run":
+		cmd = func(ctx context.Context, a *app) error { return a.run(ctx) }
+	case "inspect-history":
+		profile := fs.Int("profile", 0, "profile_index do Nuvio (obrigatório)")
+		limit := fs.Int("limit", 20, "quantidade de itens exibidos")
+		cmd = func(ctx context.Context, a *app) error { return a.inspect(ctx, *profile, *limit) }
+	case "sync":
+		var o syncOptions
+		fs.StringVar(&o.binding, "binding", "", "nome da associação (obrigatório se houver mais de uma)")
+		fs.StringVar(&o.only, "only", "", "sincroniza somente a chave informada, como 'tt0111161|-|-'")
+		fs.BoolVar(&o.apply, "apply", false, "grava no SIMKL; sem esta opção apenas mostra o plano")
+		fs.BoolVar(&o.baseline, "create-baseline", false, "marca o histórico atual como antigo; não grava no SIMKL")
+		fs.BoolVar(&o.replace, "replace-baseline", false, "com --create-baseline, substitui a baseline existente")
+		cmd = func(ctx context.Context, a *app) error { return a.sync(ctx, o) }
+	default:
+		fmt.Fprint(errOut, usage)
+		return fmt.Errorf("comando desconhecido: %q", name)
+	}
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("argumento inesperado: %q", fs.Arg(0))
+	}
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		return err
+	}
+	a := &app{cfg: cfg, out: out, log: logging.New(errOut, cfg.LogLevel), owner: rand.Text()}
+	a.simkl = simkl.NewApp(cfg.SimklBaseURL, cfg.SimklClientID, version, 60*time.Second)
+	return cmd(ctx, a)
+}
+
+func (a *app) nuvio() (*nuvio.Client, error) {
+	if err := a.cfg.RequireNuvio(); err != nil {
+		return nil, err
+	}
+	h := httpx.New("nuvio", "nuvio-sync-bridge/"+version, 60*time.Second)
+	return nuvio.New(a.cfg.NuvioBaseURL, a.cfg.NuvioEmail, a.cfg.NuvioPassword, a.cfg.NuvioPublishableKey, h), nil
+}
+
+func (a *app) profiles(ctx context.Context) error {
+	n, err := a.nuvio()
+	if err != nil {
+		return err
+	}
+	ps, err := n.Profiles(ctx)
+	if err != nil {
+		return err
+	}
+	w := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "INDEX\tNOME\tPROFILE_UUID\tACCOUNT_ID")
+	for _, p := range ps {
+		fmt.Fprintf(w, "%d\t%q\t%s\t%s\n", p.Index, p.Name, p.ID, p.UserID)
+	}
+	return w.Flush()
+}
+
+func (a *app) inspect(ctx context.Context, profile, limit int) error {
+	if profile < 1 || limit < 0 {
+		return errors.New("informe --profile com um profile_index válido")
+	}
+	n, err := a.nuvio()
+	if err != nil {
+		return err
+	}
+	snap, err := n.History(ctx, profile)
+	if err != nil {
+		return err
+	}
+	counts := map[string]int{}
+	w := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "CHAVE\tTIPO\tASSISTIDO EM\tSITUAÇÃO LOCAL")
+	for i, it := range snap.Items {
+		_, reason := mapping.Normalize(it, time.Now())
+		status := string(reason)
+		if status == "" {
+			status = "ok"
+		}
+		counts[status]++
+		if i < limit {
+			at := "desconhecido"
+			if it.WatchedAtMS > 0 {
+				at = time.UnixMilli(it.WatchedAtMS).UTC().Format(time.RFC3339)
+			}
+			fmt.Fprintf(w, "%q\t%q\t%s\t%s\n", it.Key(), it.ContentType, at, status)
+		}
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintf(a.out, "\ntotal: %d\n", len(snap.Items))
+	printCounts(a.out, counts)
+	return nil
+}
+
+func printCounts[K ~string](out io.Writer, m map[K]int) {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, string(k))
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		fmt.Fprintf(out, "  %s: %d\n", k, m[K(k)])
+	}
+}
+
+func (a *app) login(ctx context.Context) error {
+	if err := a.cfg.RequireSimkl(); err != nil {
+		return err
+	}
+	// Open first: approving a grant we cannot save would be wasted.
+	st, err := store.Open(ctx, a.cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	c := a.simkl.Login()
+	d, err := c.StartDevice(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(a.out, "Abra %s e informe o código %s\n", d.URI, d.UserCode)
+	if d.URIComplete != "" {
+		fmt.Fprintf(a.out, "ou abra diretamente: %s\n", d.URIComplete)
+	}
+	fmt.Fprintf(a.out, "Aguardando aprovação por até %d minutos...\n", d.ExpiresIn/60)
+	tok, err := c.WaitDevice(ctx, d)
+	if err != nil {
+		return err
+	}
+	id, err := c.WithToken(tok).AccountID(ctx)
+	if err != nil {
+		return err
+	}
+	if err := st.SaveToken(ctx, id, tok); err != nil {
+		return err
+	}
+	fmt.Fprintf(a.out, "Conta SIMKL autorizada. simkl_account_id: %d\n", id)
+	for _, b := range a.cfg.Bindings {
+		if b.SimklAccountID == id {
+			return nil
+		}
+	}
+	fmt.Fprintln(a.out, "Aviso: nenhuma associação em BRIDGE_BINDINGS usa esta conta.")
+	return nil
+}
+
+func (a *app) engine(b config.Binding, src sync.Source, st *store.Store) *sync.Engine {
+	return &sync.Engine{
+		Binding: b, Mode: a.cfg.Mode, MaxWrites: a.cfg.MaxWrites, Source: src,
+		Dest:  a.simkl.Account(b.SimklAccountID, st, a.owner),
+		Store: st, Log: a.log, Owner: a.owner, Now: time.Now,
+	}
+}
+
+type syncOptions struct {
+	binding, only            string
+	apply, baseline, replace bool
+}
+
+func (a *app) sync(ctx context.Context, o syncOptions) error {
+	if o.baseline && (o.apply || o.only != "") || o.replace && !o.baseline {
+		return errors.New("--create-baseline não combina com --apply ou --only; --replace-baseline exige --create-baseline")
+	}
+	if err := a.cfg.RequireSync(); err != nil {
+		return err
+	}
+	b, err := pick(a.cfg.Bindings, o.binding)
+	if err != nil {
+		return err
+	}
+	src, err := a.nuvio()
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, a.cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	e := a.engine(b, src, st)
+	if o.baseline {
+		n, err := e.CreateBaseline(ctx, o.replace)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(a.out, "Baseline criada com %d itens. Nada foi gravado no SIMKL.\n", n)
+		return nil
+	}
+	rep, err := e.Cycle(ctx, sync.Options{Apply: o.apply, Only: o.only})
+	if rep != nil {
+		printReport(a.out, rep, o.apply)
+	}
+	return err
+}
+
+func pick(bs []config.Binding, name string) (config.Binding, error) {
+	if name == "" && len(bs) == 1 {
+		return bs[0], nil
+	}
+	for _, b := range bs {
+		if b.Name == name {
+			return b, nil
+		}
+	}
+	return config.Binding{}, errors.New("informe --binding com o nome de uma associação existente")
+}
+
+func printReport(out io.Writer, r *sync.Report, applied bool) {
+	if applied {
+		fmt.Fprintln(out, "Execução com escrita")
+	} else {
+		fmt.Fprintln(out, "Simulação: nada foi gravado no SIMKL")
+	}
+	fmt.Fprintf(out, "candidatos: %d\njá assistidos no SIMKL: %d\nplanejados: %d\nadiados para outro ciclo: %d\n",
+		r.Candidates, r.AlreadyWatched, len(r.Planned), r.Deferred)
+	if applied {
+		fmt.Fprintf(out, "gravados e confirmados: %d\n", r.Written)
+	}
+	if len(r.Held) > 0 {
+		fmt.Fprintln(out, "retidos:")
+		printCounts(out, r.Held)
+	}
+	for _, p := range r.Planned {
+		fmt.Fprintf(out, "  %q -> simkl %d em %s\n", p.Key, p.SimklID, p.WatchedAt.Format(time.RFC3339))
+	}
+}
+
+func (a *app) run(ctx context.Context) error {
+	if err := a.cfg.RequireSync(); err != nil {
+		return err
+	}
+	src, err := a.nuvio()
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, a.cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	r := &sync.Runner{
+		Interval: a.cfg.Interval, Log: a.log, Now: time.Now,
+		Beat: func(d time.Time) error { return health.Beat(a.cfg.DataDir, d) },
+	}
+	for _, b := range a.cfg.Bindings {
+		r.Engines = append(r.Engines, a.engine(b, src, st))
+	}
+	a.log.Info("worker iniciado", "version", version, "mode", a.cfg.Mode, "bindings", len(r.Engines), "interval", a.cfg.Interval.String())
+	defer a.log.Info("worker encerrado")
+	return r.Run(ctx)
+}
+
+// doctor reports every check instead of stopping at the first failure.
+func (a *app) doctor(ctx context.Context) error {
+	failed := false
+	check := func(name string, err error) bool {
+		if err != nil {
+			failed = true
+			fmt.Fprintf(a.out, "FALHA  %s: %s\n", name, logging.Scrub(err.Error()))
+			return false
+		}
+		fmt.Fprintf(a.out, "OK     %s\n", name)
+		return true
+	}
+	check("configuração", a.cfg.RequireSync())
+	st, err := store.Open(ctx, a.cfg.DataDir)
+	stOK := check("armazenamento", err)
+	if stOK {
+		defer st.Close()
+	}
+	n, err := a.nuvio()
+	nOK := err == nil
+	if nOK {
+		var ps []nuvio.Profile
+		ps, err = n.Profiles(ctx)
+		nOK = check(fmt.Sprintf("Nuvio: autenticação e perfis (%d)", len(ps)), err)
+	} else {
+		check("Nuvio", err)
+	}
+	for _, b := range a.cfg.Bindings {
+		if nOK {
+			check(b.Name+": conta e perfil Nuvio", n.VerifyProfile(ctx, b.NuvioAccountID, b.NuvioProfileIndex, b.NuvioProfileUUID))
+			cur, err := n.HistoryCursor(ctx, b.NuvioProfileIndex)
+			if check(b.Name+": leitura do Nuvio", err) && !cur.Valid {
+				fmt.Fprintf(a.out, "AVISO  %s: backend sem cursor; o histórico completo será lido a cada ciclo\n", b.Name)
+			}
+		}
+		if !stOK {
+			continue
+		}
+		if a.cfg.RequireSimkl() == nil {
+			check(b.Name+": conta SIMKL", a.simkl.Account(b.SimklAccountID, st, a.owner).VerifyAccount(ctx))
+		}
+		saved, err := st.LoadBinding(ctx, b.ID())
+		if err == nil && a.cfg.Mode == config.FutureOnly && !saved.HasBaseline {
+			err = sync.ErrBaselineMissing
+		}
+		check(b.Name+": estado", err)
+	}
+	if failed {
+		return errors.New("há verificações com falha")
+	}
+	return nil
+}
