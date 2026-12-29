@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/fecristovao/nuvio-sync-bridge/internal/logging"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/panel"
 )
 
 // Mode is the write policy.
@@ -56,6 +57,8 @@ type Config struct {
 	MaxWrites           int
 	DataDir             string
 	LogLevel            slog.Level
+	PanelAddr           string // empty: no panel
+	PanelPassword       string
 }
 
 var (
@@ -91,6 +94,8 @@ func Load(getenv func(string) string) (*Config, error) {
 		SimklClientID:       get("SIMKL_CLIENT_ID", ""),
 		Mode:                Mode(get("SYNC_MODE", string(Preview))),
 		DataDir:             get("DATA_DIR", "/data"),
+		PanelAddr:           get("PANEL_ADDR", ""),
+		PanelPassword:       get("PANEL_PASSWORD", ""),
 	}
 
 	for name, raw := range map[string]string{"NUVIO_BASE_URL": c.NuvioBaseURL, "SIMKL_BASE_URL": c.SimklBaseURL} {
@@ -116,6 +121,14 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	if c.LogLevel, err = logging.ParseLevel(get("LOG_LEVEL", "info")); err != nil {
 		errs = append(errs, errors.New("LOG_LEVEL deve ser debug, info, warn ou error"))
+	}
+	if c.PanelAddr != "" {
+		if _, port, err := net.SplitHostPort(c.PanelAddr); err != nil || port == "" {
+			errs = append(errs, errors.New("PANEL_ADDR deve ter o formato :8080"))
+		}
+		if err := panel.CheckPassword(c.PanelPassword); err != nil {
+			errs = append(errs, fmt.Errorf("PANEL_PASSWORD: %w", err))
+		}
 	}
 	if raw := get("BRIDGE_BINDINGS", ""); raw != "" {
 		if c.Bindings, err = ParseBindings(raw); err != nil {

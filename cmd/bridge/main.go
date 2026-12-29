@@ -26,6 +26,7 @@ import (
 	"github.com/fecristovao/nuvio-sync-bridge/internal/logging"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/mapping"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/nuvio"
+	"github.com/fecristovao/nuvio-sync-bridge/internal/panel"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/simkl"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/store"
 	"github.com/fecristovao/nuvio-sync-bridge/internal/sync"
@@ -468,6 +469,18 @@ func (a *app) run(ctx context.Context) error {
 	}
 	a.log.Info("worker iniciado", "version", version, "mode", a.cfg.Mode, "bindings", len(r.Engines), "interval", a.cfg.Interval.String())
 	defer a.log.Info("worker encerrado")
+	if a.cfg.PanelAddr != "" {
+		ctx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			load := func(ctx context.Context) (*panel.View, error) { return a.view(ctx, st) }
+			if err := panel.Serve(ctx, a.cfg.PanelAddr, panel.Handler(a.cfg.PanelPassword, load, a.log), a.log); err != nil {
+				a.log.Error("painel indisponível; a sincronização continua", "error", err)
+			}
+		}()
+		defer func() { cancel(); <-done }() // before the store closes
+	}
 	return r.Run(ctx)
 }
 
@@ -536,100 +549,6 @@ func (a *app) doctor(ctx context.Context) error {
 		return errors.New("há verificações com falha")
 	}
 	return nil
-}
-
-// status reads only the local state, so it also works while a service is down.
-func (a *app) status(ctx context.Context, listPending bool) error {
-	st, err := store.Open(ctx, a.cfg.DataDir)
-	if err != nil {
-		return err
-	}
-	defer st.Close()
-	alive := "ativo"
-	if err := health.Check(a.cfg.DataDir, time.Now()); err != nil {
-		alive = err.Error()
-	}
-	size, err := st.Size(ctx)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(a.out, "worker: %s\nmodo: %s\nbanco: %.1f de %d MiB\n", alive, a.cfg.Mode, float64(size)/(1<<20), store.MaxBytes>>20)
-	for _, b := range a.cfg.Bindings {
-		saved, err := st.LoadBinding(ctx, b.ID())
-		if err != nil {
-			return err
-		}
-		act, err := st.LoadActivity(ctx, b.ID())
-		if err != nil {
-			return err
-		}
-		items, err := st.Items(ctx, b.ID())
-		if err != nil {
-			return err
-		}
-		baseline := "ausente"
-		if saved.HasBaseline {
-			baseline = "criada"
-		}
-		fmt.Fprintf(a.out, "\n%s\n  baseline: %s\n  Nuvio respondeu: %s\n  SIMKL respondeu: %s\n  última sincronização completa: %s\n",
-			b.Name, baseline, ago(act.NuvioOK), ago(act.SimklOK), ago(act.Success))
-		switch tok, err := st.LoadToken(ctx, b.SimklAccountID); {
-		case errors.Is(err, domain.ErrTokenMissing):
-			fmt.Fprintln(a.out, "  autorização SIMKL: ausente; execute simkl-login")
-		case err != nil:
-			return err
-		default:
-			// The worker renews it a day early, so a past date means it could not.
-			state := "válida até"
-			if !time.Now().Before(tok.ExpiresAt) {
-				state = "VENCIDA em"
-			}
-			fmt.Fprintf(a.out, "  autorização SIMKL: %s %s\n", state, tok.ExpiresAt.UTC().Format(time.RFC3339))
-		}
-		if act.Failure != "" {
-			fmt.Fprintf(a.out, "  FALHA no último ciclo, %s: %s\n", ago(act.FailureAt), logging.Scrub(act.Failure))
-		}
-		counts := map[string]int{}
-		for _, it := range items {
-			name := string(it.State)
-			if it.State == store.Pending && it.Reason != "" {
-				name += " (" + string(it.Reason) + ")"
-			}
-			counts[name]++
-		}
-		fmt.Fprintf(a.out, "  itens: %d\n", len(items))
-		printCounts(a.out, counts)
-		if listPending {
-			if err := printPending(a.out, items); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func printPending(out io.Writer, items map[string]store.Item) error {
-	var keys []string
-	for key, it := range items {
-		if it.State == store.Pending {
-			keys = append(keys, key)
-		}
-	}
-	sort.Strings(keys)
-	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "  PENDENTE\tMOTIVO\tTENTATIVAS\tPRÓXIMA TENTATIVA")
-	for _, key := range keys {
-		it := items[key]
-		reason, next := "aguardando envio", "próximo ciclo"
-		if it.Reason != "" {
-			reason = string(it.Reason)
-		}
-		if it.RetryAt.After(time.Now()) {
-			next = it.RetryAt.UTC().Format(time.RFC3339)
-		}
-		fmt.Fprintf(w, "  %q\t%s\t%d\t%s\n", key, reason, it.Attempts, next)
-	}
-	return w.Flush()
 }
 
 func ago(t time.Time) string {
