@@ -1,0 +1,32 @@
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+secrets/
+*.token
+*.pem
+*.key
+bindings.json
+
+# Estado e dumps
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.dump
+*.log
+
+# Build
+/bridge
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Editor
+.idea/
+.vscode/
+.claude/

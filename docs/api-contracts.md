@@ -1,14 +1,97 @@
 # Contratos de API
 
-## Nuvio — SOURCE_VERIFIED (evidência secundária, não testado ao vivo)
-Fonte: https://github.com/haaihond/Trakt-Nuvio-Bridge/blob/58af7c37a8e371e2ccc6e369627d650536372ba5/app.js (referência de árvore/commit a confirmar; se não resolver, localizar commit real antes de citar como imutável).
-Base observada: https://api.nuvio.tv.
-POST /auth/v1/token?grant_type=password; POST /auth/v1/token?grant_type=refresh_token.
-POST /rest/v1/rpc/sync_pull_profiles com objeto vazio.
-POST /rest/v1/rpc/sync_pull_watched_items com p_profile_id, p_page (início 1), p_page_size (1000 no projeto de referência, não limite confirmado).
-Headers observados: apikey, Authorization Bearer, Content-Type application/json.
-Campos de escrita observados: content_id, content_type, title, season, episode, watched_at. Schema de leitura, unidades, ordenação, limites, identidade e autorização externa ainda precisam ser confirmados.
-## SIMKL — UNVERIFIED
-Consultar https://simkl.docs.apiary.io/ e fontes oficiais. /sync/history é candidato, não contrato aprovado. Confirmar OAuth, identidade, leitura, escrita, IDs, datas, erros, sucesso parcial, rate limits e duplicidade.
-## Validação
-Registrar fontes imutáveis, fixtures sanitizadas, data e resultado dos testes reais. Não incluir credenciais.
+Estados (ADR-0002): `UNVERIFIED`, `SOURCE_VERIFIED` (documentação oficial ou código do upstream), `LIVE_VERIFIED` (observado no serviço real).
+Investigação de 2026-12-29. **Nenhuma chamada autenticada foi feita**; só os itens marcados `LIVE_VERIFIED` foram observados em produção.
+
+## Fontes
+
+| ID | Fonte | Referência imutável | Tipo |
+|---|---|---|---|
+| N1 | [NuvioMedia/self-host](https://github.com/NuvioMedia/self-host/tree/30f156807ae77b2aec80b091b0d513841a25ab91) | `30f156807ae77b2aec80b091b0d513841a25ab91` | Oficial (backend) |
+| N2 | [NuvioMedia/NuvioTV](https://github.com/NuvioMedia/NuvioTV/tree/9d4714d8791331c3f79a954c35aed888def9a1f9) | `9d4714d8791331c3f79a954c35aed888def9a1f9` | Oficial (cliente) |
+| N3 | [haaihond/Trakt-Nuvio-Bridge](https://github.com/haaihond/Trakt-Nuvio-Bridge/blob/58af7c37a8e371e2ccc6e369627d650536372ba5/app.js) | `58af7c37a8e371e2ccc6e369627d650536372ba5` | Terceiros (secundária) |
+| S1 | [api.simkl.org](https://api.simkl.org) e [openapi.json](https://api.simkl.org/openapi.json) | site versionado pelo fornecedor, lido em 2026-12-29 | Oficial |
+
+O SHA de N3 foi confirmado como **commit** (2026-07-05) pela API do GitHub. O Apiary do SIMKL está obsoleto: o [README oficial](https://github.com/SIMKL/API/tree/7f790cc015c9090810dc52ded16a56fca56044de) aponta para S1.
+
+## Nuvio
+
+| Contrato | Estado | Evidência |
+|---|---|---|
+| `GET https://api.nuvio.tv/.well-known/nuvio` devolve `backend_url`, `publishable_key` e `capabilities.email_password_auth=true` | LIVE_VERIFIED | HTTP 200 em 2026-12-29; N1 `docs/client-configuration.md` |
+| `POST /auth/v1/token?grant_type=password` com `{email,password}` | SOURCE_VERIFIED | N3; Supabase Auth em N1 |
+| `POST /auth/v1/token?grant_type=refresh_token` com `{refresh_token}` | SOURCE_VERIFIED | N3 |
+| `POST /rest/v1/rpc/sync_pull_profiles` com `{}` | SOURCE_VERIFIED | N1 `baseline.sql:2273` |
+| `POST /rest/v1/rpc/sync_pull_watched_items` | SOURCE_VERIFIED | N1 `baseline.sql:2493`, N2, N3 |
+| `POST /rest/v1/rpc/sync_get_watched_items_delta_cursor` com `{p_profile_id}`, devolve um inteiro | SOURCE_VERIFIED | N1 `baseline.sql:1996`, N2 |
+
+Headers: `apikey` (chave publicável), `Authorization: Bearer`, `Content-Type: application/json`.
+A chave publicável é configuração pública de cliente (N1). O worker a obtém pela descoberta; ela não é versionada aqui.
+
+### Histórico assistido
+- Linha: `id` uuid, `user_id` uuid, `content_id` text, `content_type` text, `title` text, `season` int|null, `episode` int|null, `watched_at` bigint, `created_at`, `profile_id` int.
+- `watched_at` é **epoch em milissegundos** (cliente grava `System.currentTimeMillis()`). O servidor aceita `0` quando o cliente não informa data: tratamos como data desconhecida.
+- Unicidade: `(user_id, content_id, season, episode, profile_id)`. Reassistir atualiza `watched_at`, não cria linha.
+- Paginação: `p_page` começa em 1, `p_page_size`; `OFFSET/LIMIT`. O padrão do self-host limita respostas a 1000 linhas (`PGRST_DB_MAX_ROWS`); o cliente oficial usa 900. O limite do serviço hospedado é UNVERIFIED.
+- Ordenação `watched_at DESC` **sem desempate**: páginas podem repetir ou pular linhas empatadas. O worker detecta repetição e mudança de cursor e descarta o snapshot.
+- Conclusão: marcação manual, ou ≥ 90% de reprodução com duração ≥ 60 s (N1 `hosted_sync_updates.sql`). Progresso parcial fica em outra tabela, que não lemos.
+- `content_id`: `tt…` (IMDb), `tmdb:`, `tvdb:`, `trakt:`, `simkl:`, `mal:`, `kitsu:`, `anilist:`, `anidb:` (N2 `TrackingMedia.kt`). Episódio usa o ID da série + `season`/`episode`.
+- A numeração vem do addon de metadados do usuário; o provedor dela **não é informado** na linha.
+
+### Identidade
+- Conta: `user_id` (UUID de `auth.uid()`), presente em cada perfil.
+- Perfil: `profile_index` 1–6 e `id` (UUID). O upsert preserva o UUID; apagar e recriar o perfil gera outro. Por isso a associação fixa os dois.
+
+### Lacunas
+- Política formal para clientes externos, rate limits e duração de sessão do serviço hospedado: UNVERIFIED. Self-host: JWT de 7200 s e refresh token rotativo.
+- Schema real em produção: UNVERIFIED até a Fase 6.
+
+## SIMKL
+
+Base `https://api.simkl.com`. Tudo abaixo é SOURCE_VERIFIED por S1; **nada** é LIVE_VERIFIED.
+
+| Contrato | Página em S1 |
+|---|---|
+| Toda chamada: query `client_id`, `app-name`, `app-version` + header `User-Agent` | `/conventions/headers` |
+| `POST /oauth2/device` (form `client_id`, `scope=media:read media:write`) | `/api-reference/oauth2-device` |
+| `POST /oauth2/token` (device_code e refresh_token) | `/api-reference/oauth2-tokens` |
+| `GET /users/settings` → `account.id` (inteiro), `account.type` | `/api-reference/simkl/get-user-settings` |
+| `GET /redirect?to=simkl&…` → 301; tipo e ID na URL do `Location` | `/api-reference/simkl/redirect` |
+| `GET /tv/{id}` e `GET /tv/episodes/{id}` | `/api-reference/simkl/get-tv-episodes` |
+| `POST /sync/watched?extended=episodes,specials` (até 100 itens) | `/api-reference/simkl/get-watched` |
+| `POST /sync/history` | `/api-reference/simkl/add-to-history` |
+
+### Autenticação
+- Usar **AUTH V2**; a V1 será desligada por volta de abril de 2027. O registro do app é feito pelo usuário em <https://simkl.com/settings/developer/>, tipo "TV, devices & command line" (sem `client_secret`).
+- Access token de 7 dias; refresh de 180 dias, deslizante e **não rotativo**. Renovar invalida o access token anterior: só um processo deve renovar, os outros releem o token salvo.
+- Escopo com erro de grafia vira somente leitura sem aviso: conferir `scope` na resposta. Não existe sinal de recusa no device flow.
+- `POST /sync/watched` só consulta, mas exige `media:write` porque tem corpo.
+
+### Escrita
+- `watched_at` em ISO-8601 UTC. **Se omitido, o servidor usa a hora atual**: nunca omitimos.
+- **Série sem `seasons`/`episodes` marca a série inteira**; temporada sem `episodes` marca a temporada inteira. O payload sempre lista episódios.
+- Sem ID resolvível, o SIMKL recorre a título/ano. Nunca enviamos título (ADR-0006).
+- `201` não significa sucesso: verificar `not_found`. O worker confirma relendo `/sync/watched`.
+- Repetir item já assistido não altera nada sem `allow_rewatch=yes`, que não usamos.
+
+### Limites e erros
+- 10 GET/s e 1 POST/s. Cota diária por usuário: 500 (free), 1000 (PRO), 10000 (VIP); reinicia à meia-noite de Nova York. `/redirect` e catálogo não contam.
+- `/redirect` não serve para mapear catálogos: acima de 1.000–10.000 chamadas/dia o app é bloqueado.
+- Regras proíbem polling incondicional do SIMKL. O worker consulta o **Nuvio** periodicamente e só chama o SIMKL quando há item pendente.
+- `429 rate_limit`: ~1 s. `429 user_limit_exceeded`: esperar `Retry-After`. `400 rate_limit`: trava curta de escrita. `412`: client_id inválido ou bloqueio temporário. `5xx`: backoff. `401`: renovar uma vez.
+- `/oauth2/*` usa o envelope da RFC 6749, sem `code`.
+
+### Numeração
+- O SIMKL separa anime por cour e numera especiais por catálogo próprio. `/tv/episodes/{id}` informa também o par `tmdb` de cada episódio.
+- Política do worker: enviar só se o episódio existe no SIMKL e se a numeração TMDB, quando presente, coincide. Divergência, especiais e anime ficam pendentes.
+
+### Lacunas
+- `Location` de `/redirect` quando nada é encontrado: UNVERIFIED. Só aceitamos o formato documentado; o resto é "não resolvido".
+- Formato do item em `/sync/watched`: a prosa e os exemplos usam `{"ids":{…}}`, o schema OpenAPI sugere IDs na raiz. Usamos o dos exemplos; confirmar ao vivo.
+- Atraso entre gravar e reler: UNVERIFIED. Item não confirmado fica pendente e é reconciliado no ciclo seguinte.
+
+## Fato relevante: SIMKL nativo no Nuvio
+SOURCE_VERIFIED em N2 (`data/simkl/`, `core/tracking/`) e no NuvioMobile `84ce1e410cddc56ae836be3a0eb818a1f1168a3b`: os clientes oficiais já autenticam no SIMKL, fazem scrobble e gravam histórico. Presença e funcionamento na versão instalada em cada aparelho: UNVERIFIED. Ver [ADR-0008](adr/0008-native-simkl.md).
+
+## Validação ao vivo
+Pendente. Registrar aqui data, comando e resultado sanitizado, sem credenciais nem histórico pessoal.

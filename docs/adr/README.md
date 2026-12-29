@@ -7,6 +7,8 @@ Use ADRs curtos, numerados e versionados. Estados: Proposto, Aceito, Rejeitado, 
 | [0001](0001-architecture.md) | Worker Go independente | Aceito |
 | [0002](0002-api-evidence.md) | Contratos baseados em evidência | Aceito |
 | [0003](0003-sync-semantics.md) | Histórico unidirecional e reconciliação | Aceito |
-| [0004](0004-state.md) | Redis compartilhado e isolamento | Proposto |
+| [0004](0004-state.md) | Redis compartilhado e isolamento | Substituído pelo 0007 |
 | [0005](0005-deployment.md) | Docker/Dokploy e segurança | Aceito |
 | [0006](0006-identity.md) | Associação de perfis e IDs | Aceito |
+| [0007](0007-sqlite-state.md) | Estado em SQLite (substitui o 0004) | Aceito |
+| [0008](0008-native-simkl.md) | Worker mantido apesar do SIMKL nativo do Nuvio | Aceito |

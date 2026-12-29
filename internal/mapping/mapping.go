@@ -1,0 +1,82 @@
+// Package mapping validates Nuvio identifiers. It never guesses: anything it
+// cannot prove is held with a reason.
+package mapping
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/fecristovao/nuvio-sync-bridge/internal/domain"
+)
+
+// minWatchedMS is the lower bound the Nuvio backend itself applies (2000-01-01).
+const minWatchedMS = 946684800000
+
+var imdbID = regexp.MustCompile(`^tt[0-9]{5,12}$`)
+
+// ParseID splits a Nuvio content ID into a typed external ID.
+func ParseID(contentID string) (provider, id string, reason domain.Reason) {
+	if imdbID.MatchString(contentID) {
+		return "imdb", contentID, ""
+	}
+	provider, id, found := strings.Cut(contentID, ":")
+	if !found {
+		return "", "", domain.ReasonInvalidID
+	}
+	provider = strings.ToLower(provider)
+	switch provider {
+	case "tmdb", "tvdb", "simkl":
+		n, err := strconv.ParseInt(id, 10, 64)
+		if err != nil || n <= 0 || strconv.FormatInt(n, 10) != id {
+			return "", "", domain.ReasonInvalidID
+		}
+		return provider, id, ""
+	case "mal", "kitsu", "anilist", "anidb":
+		return "", "", domain.ReasonAnime
+	case "trakt", "mdblist":
+		return "", "", domain.ReasonUnsupportedID
+	}
+	return "", "", domain.ReasonInvalidID
+}
+
+// Normalize turns a watched row into a Target, or says why it must be held.
+func Normalize(w domain.WatchedItem, now time.Time) (domain.Target, domain.Reason) {
+	var t domain.Target
+	provider, id, reason := ParseID(w.ContentID)
+	if reason != "" {
+		return t, reason
+	}
+	t.Title = domain.TitleRef{Provider: provider, ID: id}
+
+	switch strings.ToLower(strings.TrimSpace(w.ContentType)) {
+	case "movie", "film":
+		if w.Season != nil || w.Episode != nil {
+			return t, domain.ReasonInvalidType
+		}
+		t.Title.Kind = domain.Movie
+	case "series", "show", "tv":
+		if w.Season == nil || w.Episode == nil {
+			return t, domain.ReasonMissingEpisode
+		}
+		if *w.Season < 0 || *w.Episode < 1 {
+			return t, domain.ReasonMissingEpisode
+		}
+		if *w.Season == 0 {
+			return t, domain.ReasonSpecial
+		}
+		t.Title.Kind = domain.Episode
+		t.Season, t.Episode = *w.Season, *w.Episode
+	case "anime":
+		return t, domain.ReasonAnime
+	default:
+		return t, domain.ReasonInvalidType
+	}
+
+	if w.WatchedAtMS < minWatchedMS || w.WatchedAtMS > now.Add(24*time.Hour).UnixMilli() {
+		return t, domain.ReasonUnknownDate
+	}
+	t.WatchedAt = time.UnixMilli(w.WatchedAtMS).UTC()
+	return t, ""
+}
