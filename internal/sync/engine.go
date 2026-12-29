@@ -57,6 +57,7 @@ type Source interface {
 	VerifyProfile(ctx context.Context, account string, index int, id string) error
 	HistoryCursor(ctx context.Context, profile int) (nuvio.Cursor, error)
 	History(ctx context.Context, profile int) (*nuvio.Snapshot, error)
+	AddWatched(ctx context.Context, profile int, items []nuvio.NewWatch) error
 }
 
 // Destination is the SIMKL side.
@@ -69,6 +70,8 @@ type Destination interface {
 	Episodes(ctx context.Context, simklID int64) (map[simkl.EpisodeRef]*simkl.EpisodeRef, error)
 	Watched(ctx context.Context, titles []simkl.Lookup) ([]simkl.WatchState, error)
 	AddHistory(ctx context.Context, ws []simkl.Watch) error
+	LastActivity(ctx context.Context) (string, error)
+	Changes(ctx context.Context, since string) ([]simkl.Change, error)
 }
 
 // Store keeps the state.
@@ -81,6 +84,9 @@ type Store interface {
 	LoadTitle(ctx context.Context, r domain.TitleRef) (domain.Title, bool, error)
 	SaveTitle(ctx context.Context, r domain.TitleRef, t domain.Title, expires time.Time) error
 	SaveActivity(ctx context.Context, binding string, a store.Activity) error
+	LoadReverse(ctx context.Context, binding string) (store.Reverse, error)
+	SaveReverse(ctx context.Context, binding string, r store.Reverse) error
+	Plays(ctx context.Context, binding string) ([]store.Play, error)
 	AcquireLease(ctx context.Context, name, owner string, ttl time.Duration) (bool, error)
 	ReleaseLease(ctx context.Context, name, owner string) error
 }
@@ -97,6 +103,9 @@ type Engine struct {
 	Owner     string // unique per process
 	Now       func() time.Time
 
+	ReverseMode config.ReverseMode // what the runner does with changes made at SIMKL
+
+	reversed  string        // last activity a looped reverse preview saw; memory only
 	previewed store.Binding // what the last looped preview saw; memory only
 }
 

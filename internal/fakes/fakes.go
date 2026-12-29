@@ -55,6 +55,7 @@ type Nuvio struct {
 	cursor     int64
 	generation int
 	Calls      map[string]int
+	Replaced   int // rows a write found already there
 	Profiles   []Profile
 	// SharesAddons fills uses_primary_addons by profile ID; absent is not told.
 	SharesAddons map[string]bool
@@ -168,6 +169,9 @@ func (n *Nuvio) serve(w http.ResponseWriter, r *http.Request) {
 			out = append(out, row)
 		}
 		reply(w, 200, out)
+	case "sync_push_watched_items":
+		n.push(int(profile), in["p_items"].([]any))
+		w.WriteHeader(204)
 	case "sync_get_watched_items_delta_cursor":
 		reply(w, 200, n.cursor)
 	case "sync_pull_watched_items":
@@ -189,6 +193,39 @@ func (n *Nuvio) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		reply(w, 404, map[string]string{"code": "PGRST202"})
 	}
+}
+
+// push replaces rows that exist, as the real function does.
+func (n *Nuvio) push(profile int, items []any) {
+	num := func(v any) *int {
+		if f, ok := v.(float64); ok {
+			return Int(int(f))
+		}
+		return nil
+	}
+	same := func(a, b *int) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+	for _, raw := range items {
+		m := raw.(map[string]any)
+		row := Row{Profile: profile, ID: m["content_id"].(string), Type: m["content_type"].(string), Season: num(m["season"]), Episode: num(m["episode"]), WatchedAt: int64(m["watched_at"].(float64))}
+		found := false
+		for i, old := range n.rows {
+			if old.Profile == row.Profile && old.ID == row.ID && same(old.Season, row.Season) && same(old.Episode, row.Episode) {
+				n.rows[i], found = row, true
+				n.Replaced++
+			}
+		}
+		if !found {
+			n.rows = append(n.rows, row)
+		}
+		n.cursor++
+	}
+}
+
+// Rows returns a copy of every row.
+func (n *Nuvio) Rows() []Row {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]Row(nil), n.rows...)
 }
 
 // Show is a SIMKL catalog entry.
@@ -219,6 +256,7 @@ type Simkl struct {
 	Refresh   string
 	Scope     string
 	issued    int
+	marks     int
 	// Hook may answer a request itself by returning true. record applies a
 	// history body as the server would.
 	Hook func(w http.ResponseWriter, r *http.Request, record func()) bool
@@ -375,6 +413,13 @@ func (s *Simkl) serve(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]any{"type": "anime", "anime_type": sh.Format, "ids": map[string]any{"simkl": sh.SimklID, "kitsu": sh.Kitsu, "imdb": sh.IMDB}})
 	case r.URL.Path == "/sync/watched":
 		reply(w, 200, s.lookup(list))
+	case r.URL.Path == "/sync/activities":
+		reply(w, 200, map[string]any{"all": s.activity()})
+	case r.URL.Path == "/sync/all-items":
+		if q.Get("date_from") == "" || q.Get("extended") != "full" {
+			s.violate("biblioteca inteira pedida em um ciclo")
+		}
+		reply(w, 200, s.changes())
 	case strings.HasPrefix(r.URL.Path, "/scrobble/"):
 		s.scrobble(w, r.URL.Path[len("/scrobble/"):], raw)
 	case r.URL.Path == "/sync/history":
@@ -419,6 +464,74 @@ func (s *Simkl) scrobble(w http.ResponseWriter, action string, body map[string]a
 		}
 	}
 	reply(w, 201, map[string]any{"id": 0, "action": action, "progress": p})
+}
+
+// Mark makes something watched as a person would on the site. key is "id" or
+// "id:s:e"; every mark moves the last activity.
+func (s *Simkl) Mark(key string, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Watched[key] = at.UTC().Format(time.RFC3339)
+	s.marks++
+}
+
+func (s *Simkl) activity() string {
+	return time.Date(2026, 1, 1, 0, 0, s.marks, 0, time.UTC).Format(time.RFC3339)
+}
+
+// changes lists everything watched: more than a real delta would, which a
+// client has to tolerate.
+func (s *Simkl) changes() map[string]any {
+	out := map[string][]map[string]any{}
+	done := map[int64]bool{}
+	for _, sh := range s.Catalog {
+		if done[sh.SimklID] {
+			continue
+		}
+		done[sh.SimklID] = true
+		id := strconv.FormatInt(sh.SimklID, 10)
+		ids := map[string]any{"simkl": sh.SimklID, "slug": "x"}
+		for name, v := range map[string]string{"tmdb": sh.TMDB, "imdb": sh.IMDB, "kitsu": sh.Kitsu} {
+			if v != "" {
+				ids[name] = v
+			}
+		}
+		for other, same := range s.Catalog {
+			if same.SimklID == sh.SimklID {
+				provider, ext, _ := strings.Cut(other, ":")
+				ids[provider] = ext
+			}
+		}
+		title := map[string]any{"title": "T" + id, "ids": ids}
+		if sh.Catalog == "movies" {
+			if at, ok := s.Watched[id]; ok {
+				out["movies"] = append(out["movies"], map[string]any{"status": "completed", "last_watched_at": at, "movie": title})
+			}
+			continue
+		}
+		seasons := map[int][]map[string]any{}
+		for key, at := range s.Watched {
+			var show int64
+			var se, ep int
+			if n, _ := fmt.Sscanf(key, "%d:%d:%d", &show, &se, &ep); n == 3 && show == sh.SimklID {
+				seasons[se] = append(seasons[se], map[string]any{"number": ep, "watched_at": at})
+			}
+		}
+		list := []map[string]any{}
+		for n, eps := range seasons {
+			list = append(list, map[string]any{"number": n, "episodes": eps})
+		}
+		key := "shows"
+		if sh.Catalog == "anime" {
+			key = "anime"
+		}
+		out[key] = append(out[key], map[string]any{"status": "watching", "last_watched_at": nil, "show": title, "seasons": list})
+	}
+	res := map[string]any{}
+	for k, v := range out {
+		res[k] = v
+	}
+	return res
 }
 
 // Scrobbled returns a copy of Scrobbles.

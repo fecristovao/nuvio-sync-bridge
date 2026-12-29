@@ -47,6 +47,7 @@ func TestInvalid(t *testing.T) {
 		"conversa sem bot":        {"TELEGRAM_CHAT_ID": "42"},
 		"conversa inválida":       {"TELEGRAM_BOT_TOKEN": "1:a", "TELEGRAM_CHAT_ID": "ana"},
 		"scrobble sem segredo":    {"SCROBBLE_ADDR": ":8081"},
+		"reverso modo":            {"REVERSE_MODE": "on"},
 		"scrobble modo":           {"SCROBBLE_MODE": "sim"},
 		"scrobble modo sem porta": {"SCROBBLE_MODE": "send"},
 		"scrobble segredo curto":  {"SCROBBLE_ADDR": ":8081", "SCROBBLE_SECRET": "curto"},

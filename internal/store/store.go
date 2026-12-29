@@ -219,7 +219,9 @@ func prune(ctx context.Context, tx *sql.Tx, now time.Time) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM titles WHERE expires_at <= ?", now.UnixMilli()); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "DELETE FROM items WHERE state = 'withdrawn' AND reason <> ? AND updated_at <= ?",
+	// With the reverse direction on, forgetting an unmarked item could bring it back.
+	_, err := tx.ExecContext(ctx, `DELETE FROM items WHERE state = 'withdrawn' AND reason <> ? AND updated_at <= ?
+		AND binding NOT IN (SELECT binding FROM reverse)`,
 		wasBaseline, now.Add(-withdrawnTTL).UnixMilli())
 	return err
 }
@@ -252,16 +254,17 @@ func (s *Store) migrate(ctx context.Context) error {
 		if v < 0 || v > len(steps) {
 			return fmt.Errorf("versão de schema %d não suportada", v)
 		}
-		if v == schemaVersion {
-			return nil
-		}
 		for _, step := range steps[v:] {
 			if _, err := tx.ExecContext(ctx, step); err != nil {
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion))
-		return err
+		if v != schemaVersion {
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+				return err
+			}
+		}
+		return extend(ctx, tx)
 	})
 }
 

@@ -1,7 +1,7 @@
 # ADR-0016: Levar do SIMKL para o Nuvio só o que faltar
-- Estado: Proposto; nenhum código. Se aceito, substitui o [ADR-0013](0013-reverse-sync.md)
+- Estado: Aceito para desenvolvimento; a primeira escrita real exige outra autorização. Substitui o [ADR-0013](0013-reverse-sync.md)
 - Data: 2026-12-29
-- Responsáveis: mantenedor (interesse em 2026-12-29; decisão pendente)
+- Responsáveis: mantenedor (aprovado em 2026-12-29)
 - Relacionados: [ADR-0003](0003-sync-semantics.md), [ADR-0006](0006-identity.md), [ADR-0015](0015-addon-scrobble.md)
 
 ## Contexto
@@ -15,7 +15,7 @@ O histórico do Nuvio é a fonte de verdade: nenhuma linha existente pode ser al
 - **`min_progress=90` no scrobble**: elimina a diferença sem escrever no Nuvio, mas o mantenedor prefere os 80%.
 - **Só acrescentar o que faltar**: cobre o caso real; o pior erro é um item a mais, que se desmarca no aplicativo.
 
-## Decisão proposta
+## Decisão
 A terceira, desligada por padrão e com simulação:
 1. Só itens marcados no SIMKL **depois** de ligar. O antigo não é importado.
 2. Só acrescentar chaves ausentes no Nuvio. Nunca atualizar, nunca remover.
@@ -27,7 +27,11 @@ A terceira, desligada por padrão e com simulação:
 ## Consequências e trade-offs
 - O worker passa a poder escrever na fonte de verdade.
 - Título visto pela primeira vez fora do Nuvio não é levado, por causa do item 4. Isso pode ser ampliado depois, com evidência.
-- Exige guardar o último instante lido do SIMKL e as chaves removidas: mudança de schema, com backup e rollback.
+- Exige guardar o último instante lido do SIMKL e os títulos reproduzidos. São tabelas novas, versionadas à parte (`extensions`): versões anteriores as ignoram, e voltar a uma delas não exige restaurar o banco.
+- Com o sentido ligado, itens desmarcados deixam de ser esquecidos após 30 dias.
+
+## Implementação
+`internal/sync/reverse.go`, com `REVERSE_MODE` em `off` (padrão), `preview` ou `send`. `SYNC_MODE=preview` impede qualquer escrita. O SIMKL é consultado no máximo a cada 15 minutos, e só com `/sync/activities` enquanto nada muda. Cada item proposto é convertido de volta pelas regras do sentido normal e só é aceito se levar ao mesmo item do SIMKL. Título que aparece no perfil com mais de um ID é recusado. Até 20 itens por vez. Desligar apaga o ponto de partida: o que for assistido com ele desligado não é levado depois.
 
 ## Evidências e lacunas
 - SOURCE_VERIFIED: `sync_push_watched_items` é a função que TV e celular usam. É *upsert* e **substitui** data, título e tipo se a chave existir, daí a regra 2. Entre a leitura e a escrita há uma janela em que o aplicativo pode criar a mesma linha; a data seria trocada pela do SIMKL.

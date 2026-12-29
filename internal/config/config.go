@@ -68,6 +68,7 @@ type Config struct {
 	ScrobbleAddr        string // empty: playback events are not received
 	ScrobbleSecret      string
 	ScrobbleMode        ScrobbleMode
+	ReverseMode         ReverseMode
 }
 
 var (
@@ -84,6 +85,15 @@ const (
 	ScrobbleLog     ScrobbleMode = "log"     // only write them to the log
 	ScrobblePreview ScrobbleMode = "preview" // also log what would be sent
 	ScrobbleSend    ScrobbleMode = "send"    // send to SIMKL
+)
+
+// ReverseMode says what is done with items watched only at SIMKL.
+type ReverseMode string
+
+const (
+	ReverseOff     ReverseMode = "off"
+	ReversePreview ReverseMode = "preview" // log what would be added to Nuvio
+	ReverseSend    ReverseMode = "send"    // add it
 )
 
 // Load reads configuration through getenv. NAME_FILE is read when NAME is empty,
@@ -122,6 +132,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		TelegramChat:        get("TELEGRAM_CHAT_ID", ""),
 		ScrobbleAddr:        get("SCROBBLE_ADDR", ""),
 		ScrobbleSecret:      get("SCROBBLE_SECRET", ""),
+		ReverseMode:         ReverseMode(get("REVERSE_MODE", string(ReverseOff))),
 		ScrobbleMode:        ScrobbleMode(get("SCROBBLE_MODE", string(ScrobbleLog))),
 	}
 
@@ -179,6 +190,11 @@ func Load(getenv func(string) string) (*Config, error) {
 		if _, port, err := net.SplitHostPort(c.ScrobbleAddr); err != nil || port == "" || c.ScrobbleAddr == c.PanelAddr {
 			errs = append(errs, errors.New("SCROBBLE_ADDR deve ter o formato :8081 e ser diferente de PANEL_ADDR"))
 		}
+	}
+	switch c.ReverseMode {
+	case ReverseOff, ReversePreview, ReverseSend:
+	default:
+		errs = append(errs, errors.New("REVERSE_MODE deve ser off, preview ou send"))
 	}
 	switch c.ScrobbleMode {
 	case ScrobbleLog:
