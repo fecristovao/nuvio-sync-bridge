@@ -10,3 +10,5 @@ Use ADRs curtos, numerados e versionados. Estados: Proposto, Aceito, Rejeitado, 
 | [0004](0004-state.md) | Redis compartilhado e isolamento | Proposto |
 | [0005](0005-deployment.md) | Docker/Dokploy e segurança | Aceito |
 | [0006](0006-identity.md) | Associação de perfis e IDs | Aceito |
+| [0007](0007-sqlite-state.md) | Estado em SQLite (substituiria o 0004) | Proposto |
+| [0008](0008-native-simkl.md) | Worker diante do SIMKL nativo do Nuvio | Proposto |

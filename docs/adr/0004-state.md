@@ -1,6 +1,7 @@
 # ADR-0004: Redis compartilhado e isolamento
 - Estado: Proposto
 - Data: 2026-12-29
+- Relacionados: alternativa em avaliação no [ADR-0007](0007-sqlite-state.md)
 
 ## Contexto
 Redis já existe na VPS; persistência, DNS, ACL, DB e eviction não foram confirmados.
