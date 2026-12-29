@@ -39,6 +39,7 @@ Testes locais de cada condição; simulação real sem escrita, conferindo algun
 Acrescentadas em 2026-12-29; não mudam a decisão.
 - Filme ou especial é reconhecido por `anime_type`. São aceitos `tv`, `ona` e `ova`; os demais, e a ausência do campo, ficam retidos (`anime_format`).
 - A releitura aceita só a temporada 1, a que o SIMKL documenta em `/sync/history` e `/sync/all-items`. Em outro formato, o anime fica retido (`numbering_unverified`) sem novo envio e sem interromper filmes e séries.
+- Validação de leitura em 2026-12-29: `/sync/watched` devolve anime na temporada 1, o que resolve a primeira lacuna acima ([evidências](../api-contracts.md#validação-ao-vivo)).
 - Não há mudança no banco. O que a `v0.1.0-rc.1` reteve como `anime_unmapped` é liberado na primeira execução.
 
 ## Gatilhos para revisão

@@ -25,7 +25,7 @@ Confira em `https://simkl.com/anime/ID` pelo menos:
 - um anime de uma temporada só;
 - um dividido em partes ou temporadas: o título deve ser o da parte certa;
 - um de numeração longa e contínua, se houver;
-- um episódio que você sabe que já está no SIMKL: tem de contar como já assistido. **É isso que valida a leitura de anime**, ainda sem comprovação ao vivo.
+- um episódio que você sabe que já está no SIMKL: tem de contar como já assistido. É isso que valida a leitura de anime.
 
 Pare se algum título estiver errado ou se aparecer `numbering_unverified`.
 
@@ -45,6 +45,6 @@ Atualize em `preview`, como em [operations.md](operations.md#atualizar). Em `fut
 
 | Etapa | Situação |
 |---|---|
-| A. Leitura | Pendente |
-| B. Uma escrita | Pendente |
+| A. Leitura | Aprovada em 2026-12-29: 403 itens, todos já no SIMKL; 0 planejados, 0 retidos ([evidências](api-contracts.md#validação-ao-vivo)). Falta conferir um anime dividido em partes |
+| B. Uma escrita | Pendente. Nenhum item antigo serve: é preciso assistir a um episódio novo de anime |
 | C. Produção | Pendente |

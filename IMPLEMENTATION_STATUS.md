@@ -2,7 +2,7 @@
 
 Atualizado em 2026-12-29. Branch `feat/anime-kitsu`, a partir da `main` em `4baa67a`. Em produção: `v0.1.0-rc.1`.
 
-**Fase atual: 7.** O bridge está instalado na VPS e o suporte a anime está implementado, **sem validação real**. A Fase 6 segue aberta: falta comprovar a sincronização contínua em produção.
+**Fase atual: 7.** O bridge está instalado na VPS e o suporte a anime está implementado, com a leitura real aprovada e **nenhuma escrita real**. A Fase 6 segue aberta: falta comprovar a sincronização contínua em produção.
 
 | Fase | Situação |
 |---|---|
@@ -12,7 +12,7 @@ Atualizado em 2026-12-29. Branch `feat/anime-kitsu`, a partir da `main` em `4baa
 | 6.3 Primeira escrita real | Um episódio gravado e confirmado por releitura; repetição não reenviou. Conferido no site pelo mantenedor. Worker contínuo reiniciado com `docker restart`: 0 reenvios ([roteiro](docs/live-validation.md), etapa C) |
 | 6.4 Deploy | `v0.1.0-rc.1` [publicada](https://github.com/fecristovao/nuvio-sync-bridge/releases/tag/v0.1.0-rc.1) e instalada na VPS, [dentro da stack existente](docs/deployment.md#alternativa-dentro-de-uma-stack-existente). `doctor` sem falhas |
 | 6.5 Validação em produção | Em aberto: [testes](docs/production-validation.md). Baseline e `future-only` na VPS: **a confirmar** |
-| 7 Anime do Kitsu | Código e testes locais prontos. [Validação real](docs/anime-validation.md) não iniciada |
+| 7 Anime do Kitsu | Código e testes locais prontos. [Leitura real](docs/anime-validation.md) aprovada: os 403 itens já estavam no SIMKL. Escrita real pendente |
 
 ## Evidências da VPS
 Relatadas pelo mantenedor em 2026-12-29. `doctor`: configuração, armazenamento, integridade, Nuvio (quatro perfis, histórico completo) e SIMKL sem falhas.
@@ -78,7 +78,7 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 
 ## Pendências do mantenedor
 1. Confirmar se a baseline foi criada na VPS e qual é o `SYNC_MODE` atual.
-2. Autorizar a [leitura real dos animes](docs/anime-validation.md), depois uma única escrita.
+2. Assistir a um episódio novo de anime e autorizar [uma única escrita](docs/anime-validation.md).
 3. Autorizar merge e publicação da `v0.1.0-rc.2` ([notas propostas](docs/releases/v0.1.0-rc.2.md)).
 4. Histórico antigo: decidir depois.
 
@@ -92,4 +92,4 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 - Não encontramos política publicada para clientes externos na API hospedada do Nuvio.
 
 ## Próxima ação
-Confirmar o estado da VPS e executar a etapa A de [anime-validation.md](docs/anime-validation.md). Depois: [roadmap](docs/ROADMAP.md).
+Confirmar o estado da VPS e executar a etapa B de [anime-validation.md](docs/anime-validation.md). Depois: [roadmap](docs/ROADMAP.md).
