@@ -88,7 +88,7 @@ Base `https://api.simkl.com`. Tudo abaixo é SOURCE_VERIFIED por S1; o que já f
 - `ids` da série traz os IDs principais. Se o IMDb ou o TMDB informado pelo Nuvio for outro, a série fica pendente. O campo `tvdb` pode ser um slug, por isso não é comparado.
 
 ### Anime
-SOURCE_VERIFIED por S1 em `/guides/anime` (Path B), `/api-reference/simkl/get-anime`, `/get-anime-episodes` e `/redirect`. A leitura foi observada [ao vivo](#validação-ao-vivo); a escrita, não.
+SOURCE_VERIFIED por S1 em `/guides/anime` (Path B), `/api-reference/simkl/get-anime`, `/get-anime-episodes` e `/redirect`. Leitura e escrita observadas [ao vivo](#validação-ao-vivo).
 - `/redirect?kitsu=ID&type=anime` leva a `/anime/{id}`. IDs nativos de anime têm relação 1:1 com os títulos do SIMKL.
 - `GET /anime/{id}`: `ids.kitsu` em texto e `anime_type` (`tv`, `movie`, `ova`, `ona`, `special`, `music video` ou nulo).
 - `GET /anime/episodes/{id}`: cada episódio traz os pares `tmdb` e `tvdb` (temporada e número), usados para anime com ID do IMDb ([ADR-0010](adr/0010-anime-imdb.md)). Episódio comum **sem** `season`; especial com `type: special`, `season: 0` e número próprio, que pode repetir o de um comum.
@@ -131,4 +131,6 @@ Leitura de anime, no mesmo dia, autorizada pelo mantenedor e executada no PC com
 
 Em produção, no mesmo dia: 5 filmes e 1 episódio marcados na TV, sem o SIMKL nativo, foram gravados pelo worker e confirmados por releitura. A data no site não foi conferida.
 
-**Ainda não observado**: escrita de anime, renovação de sessão nos dois serviços, `Location` de título não encontrado, estabilidade do UUID após editar um perfil.
+Escrita de anime, no mesmo dia, autorizada pelo mantenedor: `/sync/history` com `anime[]`, `ids.simkl` e um item em `episodes[]`. A releitura imediata o mostrou assistido na temporada 1, e nenhum outro episódio do título mudou.
+
+**Ainda não observado**: renovação de sessão nos dois serviços, `Location` de título não encontrado, estabilidade do UUID após editar um perfil.

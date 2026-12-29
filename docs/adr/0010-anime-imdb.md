@@ -42,7 +42,7 @@ Testes locais de cada condição, incluindo anime dividido e contínuo; simulaç
 - Motivos de retenção: `numbering_divergent` se só um catálogo concorda ou se há mais de um episódio com o par; `episode_unknown` se nenhum concorda.
 - O mesmo episódio pode chegar por Kitsu e por IMDb. Só um é enviado; o outro é reconhecido no ciclo seguinte.
 - O título em cache pela `v0.1.0-rc.1` não é reaproveitado, pois ela não conferia o IMDb declarado.
-- Simulação real em 2026-12-29: os 37 itens que motivaram este ADR foram planejados, todos para o título correto.
+- Simulação real em 2026-12-29: os 37 itens que motivaram este ADR foram planejados, todos para o título correto. Depois, uma escrita real autorizada foi confirmada por releitura, o que resolve a lacuna acima.
 
 ## Gatilhos para revisão
 O Nuvio passar a informar a origem da numeração, ou surgir divergência em um título conferido.
