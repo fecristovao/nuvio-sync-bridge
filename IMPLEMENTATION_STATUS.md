@@ -49,7 +49,7 @@ Leitura nas duas APIs e escrita de um episódio confirmadas ao vivo. Ver [docs/a
 
 ## Pendências do mantenedor
 1. Merge deste branch na `main`, pré-lançamento e deploy.
-2. Decidir sobre o histórico antigo e o suporte a anime.
+2. Decidir sobre o [ADR-0009](docs/adr/0009-anime-kitsu.md) (anime) e sobre o histórico antigo. A simulação de backfill ainda não cobriu todo o histórico; na parte avaliada, quase tudo já está no SIMKL.
 
 ## Riscos e limitações
 - Anime e especiais ficam pendentes. Reassistidas não são enviadas.
